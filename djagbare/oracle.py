@@ -112,20 +112,23 @@ class OracleDataGenerator:
             assets = self.sim_config.assets
 
             # Récupérer les régimes
-            regimes_df = result.true_regimes
+            regime_by_date = dict(zip(result.true_regimes["date"], result.true_regimes["regime"]))
+
+            # Table dates x actifs : évite de refiltrer tous les prix à chaque date
+            wide = prices_df.pivot(index="date", columns="asset", values="price")[assets]
 
             for i, date in enumerate(dates):
                 # Prix actuels
-                current_prices = prices_df[prices_df["date"] == date].set_index("asset")["price"]
+                current_prices = wide.loc[date]
 
                 # Régime actuel
-                current_regime = regimes_df[regimes_df["date"] == date]["regime"].values[0]
+                current_regime = regime_by_date[date]
 
                 # Rendements futurs (horizon H)
                 future_date_idx = min(i + self.sim_config.horizon, len(dates) - 1)
                 future_date = dates[future_date_idx]
 
-                future_prices = prices_df[prices_df["date"] == future_date].set_index("asset")["price"]
+                future_prices = wide.loc[future_date]
 
                 # Rendements espérés (vrais rendements futurs)
                 expected_returns = (future_prices / current_prices - 1).to_dict()
@@ -214,6 +217,19 @@ def generate_oracle_data_csv(
     """
     generator = OracleDataGenerator()
     oracle_df = generator.generate_oracle_data(results)
+
+    # Noms masqués, comme dans toutes les autres tables échangées
+    mapping = sim_config.asset_mapping
+
+    def mask(text):
+        data = json.loads(text)
+        return json.dumps({
+            mapping[a]: {mapping[b]: x for b, x in v.items()} if isinstance(v, dict) else v
+            for a, v in data.items()
+        })
+
+    for column in ("expected_returns", "covariance_matrix"):
+        oracle_df[column] = oracle_df[column].map(mask)
 
     # Sauvegarder
     oracle_df.to_csv(output_path, index=False)

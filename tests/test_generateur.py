@@ -1,12 +1,14 @@
 """Le générateur ne doit ni lire le futur, ni livrer la vérité cachée."""
 
 import copy
+import json
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from djagbare.fundamentals import FundamentalsGenerator
+from djagbare.oracle import generate_oracle_data_csv
 from djagbare.simulation import MultivariateGBM
 
 T = 100
@@ -59,3 +61,16 @@ def test_masi_equipondere(folder):
     assert w["MASI"].iloc[0] == pytest.approx(100)
     expected = w.drop(columns="MASI").pct_change().mean(axis=1)
     np.testing.assert_allclose(w["MASI"].pct_change().iloc[1:], expected.iloc[1:])
+
+
+def test_oracle_masque_et_coherent(results, folder, tmp_path):
+    """L'oracle utilise les noms masqués et correspond aux prix publiés."""
+    generate_oracle_data_csv(results[:1], str(tmp_path / "oracle.csv"))
+    oracle = pd.read_csv(tmp_path / "oracle.csv")
+    p = pd.read_csv(folder / "prices.csv")
+    w = p[p.scenario_id == 1].pivot(index="date", columns="asset", values="price")
+    got = json.loads(oracle["expected_returns"][30])
+    assert set(got) == set(w.columns) - {"MASI"}
+    for asset, value in got.items():
+        assert value == pytest.approx(w[asset].iloc[35] / w[asset].iloc[30] - 1)
+    assert set(json.loads(oracle["covariance_matrix"][30])) == set(got)
