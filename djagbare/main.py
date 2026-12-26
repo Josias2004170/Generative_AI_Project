@@ -7,6 +7,7 @@ import os
 from .simulation import MultivariateGBM, generate_prices_csv, generate_regimes_csv
 from .fundamentals import generate_fundamentals_csv
 from .news import generate_news_csv, generate_hidden_news_csv
+from .oracle import generate_scenario_metadata_csv, generate_oracle_data_csv
 from .config import sim_config
 
 
@@ -27,16 +28,16 @@ def main():
     os.makedirs("data/hidden", exist_ok=True)
 
     # Initialiser le simulateur
-    print("\n[1/4] Initialisation du simulateur GBM...")
+    print("\n[1/5] Initialisation du simulateur GBM...")
     gbm = MultivariateGBM()
 
     # Simuler tous les scénarios
-    print(f"[2/4] Simulation de {sim_config.n_scenarios} scénarios...")
+    print(f"[2/5] Simulation de {sim_config.n_scenarios} scénarios...")
     results = gbm.simulate_all_scenarios()
     print(f"      {len(results)} scénarios générés")
 
     # Générer les fichiers CSV
-    print("\n[3/4] Génération des fichiers CSV...")
+    print("\n[3/5] Génération des fichiers CSV pour Rabab...")
 
     # Prix (format public avec noms masqués)
     print("      - prices.csv")
@@ -58,13 +59,28 @@ def main():
     print("      - news_labels.csv (hidden)")
     generate_hidden_news_csv(results, "data/hidden/news_labels.csv")
 
-    print("\n[4/4] Terminé!")
+    print("\n[4/5] Génération des fichiers CSV pour Inas...")
+
+    # Métadonnées des scénarios
+    print("      - scenario_metadata.csv")
+    generate_scenario_metadata_csv(results, "djagbare/scenario_metadata.csv")
+
+    # Données pour l'oracle
+    print("      - oracle_data.csv")
+    generate_oracle_data_csv(results, "djagbare/oracle_data.csv")
+
+    print("\n[5/5] Terminé!")
     print("\nFichiers générés :")
-    print("  - djagbare/prices.csv")
-    print("  - djagbare/fundamentals.csv")
-    print("  - djagbare/news.csv")
-    print("  - data/hidden/true_regimes.csv")
-    print("  - data/hidden/news_labels.csv")
+    print("  Pour Rabab :")
+    print("    - djagbare/prices.csv")
+    print("    - djagbare/fundamentals.csv")
+    print("    - djagbare/news.csv")
+    print("  Pour Inas :")
+    print("    - djagbare/scenario_metadata.csv")
+    print("    - djagbare/oracle_data.csv")
+    print("  Hidden (privé) :")
+    print("    - data/hidden/true_regimes.csv")
+    print("    - data/hidden/news_labels.csv")
     print("\nLes fichiers sont prêts pour l'équipe!")
 
 

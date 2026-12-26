@@ -1,10 +1,8 @@
 """
-Script de livraison des fichiers a Rabab.
-Prepare les 4 fichiers demandes :
-1. Simulations des prix (prices.csv)
-2. Fondamentaux (fundamentals.csv)
-3. Nouveaux regimes (news.csv + true_regimes.csv pour reference)
-4. Calibrations (fichier de configuration)
+Script de livraison des fichiers a l'equipe (Rabab et Inas).
+Prepare les fichiers pour :
+- Rabab : Agents predictifs, backtest
+- Inas : Risque, optimisation
 
 Les fichiers sont copies dans un dossier delivery/ pour transmission.
 """
@@ -15,10 +13,10 @@ from datetime import datetime
 
 
 def prepare_delivery():
-    """Prepare les fichiers pour livraison a Rabab."""
+    """Prepare les fichiers pour livraison a l'equipe."""
 
     print("=" * 60)
-    print("Preparation des fichiers pour livraison a Rabab")
+    print("Preparation des fichiers pour livraison a l'equipe")
     print("=" * 60)
 
     # Creer le dossier de livraison
@@ -32,6 +30,8 @@ def prepare_delivery():
         "news.csv": "djagbare/news.csv",
         "regimes.csv": "data/hidden/true_regimes.csv",
         "calibration_config.json": "djagbare/calibration_config.json",
+        "scenario_metadata.csv": "djagbare/scenario_metadata.csv",  # Pour Inas
+        "oracle_data.csv": "djagbare/oracle_data.csv",  # Pour Inas
     }
 
     print("\nFichiers a livrer :")
@@ -45,7 +45,7 @@ def prepare_delivery():
 
     # Creer un fichier README pour Rabab
     readme_lines = [
-        "# Livraison a Rabab - Projet EMI IA Generative (v2 - Corrections)",
+        "# Livraison a l'equipe - Projet EMI IA Generative (v2 - Corrections)",
         "",
         f"Date de livraison : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         "",
@@ -60,6 +60,8 @@ def prepare_delivery():
         "7. **Colonne split ajoutee** a tous les fichiers (calibration/validation explicite)",
         "",
         "## Fichiers inclus",
+        "",
+        "### Pour Rabab (Agents predictifs, backtest)",
         "",
         "1. **prices.csv** - Simulations des prix synthetiques",
         "   - Colonnes : scenario_id, date, asset, price, split",
@@ -84,7 +86,21 @@ def prepare_delivery():
         "   - Regimes : bull, bear, crisis",
         "   - Ce fichier est pour information SEULEMENT, les agents ne doivent pas l'utiliser",
         "",
-        "5. **calibration_config.json** - Configuration de la simulation",
+        "### Pour Inas (Risque, optimisation)",
+        "",
+        "5. **scenario_metadata.csv** - Metadonnees des scenarios",
+        "   - Colonnes : scenario_id, type, n_calibration, n_validation, n_total",
+        "   - Types : normal, bull_persistent, bear_persistent, crisis_short, crisis_long",
+        "",
+        "6. **oracle_data.csv** - Donnees pour l'oracle (portefeuille optimal)",
+        "   - Colonnes : scenario_id, date, expected_returns (JSON), covariance_matrix (JSON), regime",
+        "   - expected_returns : dictionnaire des rendements futurs par actif",
+        "   - covariance_matrix : matrice de covariance 10x10 par actif",
+        "   - NOTE : regime est pour info seulement, ne pas utiliser pour l'optimisation",
+        "",
+        "### Commun",
+        "",
+        "7. **calibration_config.json** - Configuration de la simulation",
         "   - Contient les parametres de simulation (sans le mapping des noms)",
         "   - Permet de reproduire la simulation",
         "",
@@ -96,8 +112,9 @@ def prepare_delivery():
         "",
         "## Notes importantes",
         "",
-        "- Les noms d'actifs (Actif_01 a Actif_10) sont masques",
+        "- Les noms d'actifs (Actif_01 a Actif_10) sont masques pour Rabab",
         "- La correspondance reelle est dans data/hidden/asset_mapping.json (prive)",
+        "- Pour Inas, les noms d'actifs dans oracle_data.csv sont les noms reels",
         "- Aucune information future n'est accessible aux agents",
         "- Les donnees respectent les contraintes temporelles du contrat",
         "- La colonne split est explicite dans chaque fichier",
@@ -111,6 +128,16 @@ def prepare_delivery():
         "",
         "2. Respecter le split calibration/validation (colonne split)",
         "3. Ne pas utiliser les regimes (regimes.csv) pour l'entrainement",
+        "",
+        "## A faire pour Inas",
+        "",
+        "1. Utiliser ces donnees pour :",
+        "   - Construction du portefeuille oracle",
+        "   - Analyse de risque",
+        "   - Optimisation de portefeuille",
+        "",
+        "2. Respecter le split calibration/validation",
+        "3. Ne pas utiliser la colonne regime pour l'optimisation",
         "",
         "## Contact",
         "",

@@ -17,6 +17,7 @@ from .config import (
 from .simulation import MultivariateGBM, ScenarioResult, generate_prices_csv, generate_regimes_csv
 from .fundamentals import FundamentalsGenerator, generate_fundamentals_csv
 from .news import NewsGenerator, generate_news_csv, generate_hidden_news_csv
+from .oracle import OracleDataGenerator, generate_scenario_metadata_csv, generate_oracle_data_csv
 
 __all__ = [
     "sim_config",
@@ -38,4 +39,7 @@ __all__ = [
     "NewsGenerator",
     "generate_news_csv",
     "generate_hidden_news_csv",
+    "OracleDataGenerator",
+    "generate_scenario_metadata_csv",
+    "generate_oracle_data_csv",
 ]
