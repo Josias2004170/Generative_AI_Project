@@ -19,6 +19,27 @@ from .config import (
 )
 
 
+def generate_trading_dates(start_date: date, n_sessions: int) -> List[date]:
+    """
+    Génère des dates de trading (exclut les week-ends).
+
+    Args:
+        start_date: Date de début
+        n_sessions: Nombre de séances de trading
+
+    Returns:
+        Liste des dates de trading
+    """
+    dates = []
+    current_date = start_date
+    while len(dates) < n_sessions:
+        # Sauter les week-ends (samedi=5, dimanche=6)
+        if current_date.weekday() < 5:
+            dates.append(current_date)
+        current_date += timedelta(days=1)
+    return dates
+
+
 @dataclass
 class ScenarioResult:
     """Résultat d'un scénario simulé."""
@@ -200,11 +221,8 @@ class MultivariateGBM:
         # Générer les rendements corrélés
         returns = self._generate_correlated_returns(n_steps, n_assets, regimes)
 
-        # Générer les prix
-        dates = [
-            self.sim_config.start_date + timedelta(days=i)
-            for i in range(n_steps)
-        ]
+        # Générer les prix (dates de trading uniquement)
+        dates = generate_trading_dates(self.sim_config.start_date, n_steps)
 
         # Prix initiaux aléatoires autour de 100
         initial_prices = np.random.uniform(80, 120, n_assets)
@@ -217,12 +235,15 @@ class MultivariateGBM:
         price_records = []
         for t in range(n_steps):
             for a, asset in enumerate(self.sim_config.assets):
+                # Déterminer le split (70% calibration, 30% validation)
+                split = "calibration" if t < int(n_steps * self.sim_config.split_ratio) else "validation"
+
                 price_records.append({
                     "scenario_id": scenario_id,
                     "date": dates[t],
                     "asset": asset,
                     "price": prices[t, a],
-                    "regime": regimes[t],
+                    "split": split,
                 })
 
         prices_df = pd.DataFrame(price_records)

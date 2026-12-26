@@ -64,18 +64,20 @@ class NewsGenerator:
             ],
         }
 
-        # Templates de fausses nouvelles
+        # Templates de fausses nouvelles (plus subtiles)
         self.fake_templates = [
-            "Rumeur non confirmée : rachat de {asset}",
-            "Fausse information : {asset} annoncerait des résultats records",
-            "Spéculation : {asset} changerait de stratégie",
+            "Source proche : {asset} pourrait annoncer une alliance stratégique",
+            "Rumeur de marché : investisseur majeur intéressé par {asset}",
+            "Bruit de couloir : restructuration envisagée chez {asset}",
+            "Analyste : {asset} sur la liste des rachats potentiels",
         ]
 
-        # Templates de nouvelles trompeusement positives
+        # Templates de nouvelles trompeusement positives (plus subtiles)
         self.misleading_templates = [
-            "{asset} stabilise ses pertes (masquant une chute massive)",
-            "{asset} voit un rebond technique (tendances baissières toujours présentes)",
-            "{asset} résiste bien (en crise profonde)",
+            "{asset} se stabilise après la volatilité récente",
+            "{asset} affiche un rebond technique sur la séance",
+            "{asset} maintient son niveau de support",
+            "{asset} voit un retour des acheteurs à bas prix",
         ]
 
     def _get_title_for_regime(self, asset: str, regime: str) -> str:
@@ -159,6 +161,9 @@ class NewsGenerator:
                         is_fake = False
                         is_misleading = False
 
+                    # Déterminer le split
+                    split = "calibration" if i < int(len(dates) * self.sim_config.split_ratio) else "validation"
+
                     records.append({
                         "scenario_id": scenario_result.scenario_id,
                         "available_at": d,
@@ -167,6 +172,7 @@ class NewsGenerator:
                         "is_fake": is_fake,
                         "is_misleading": is_misleading,
                         "true_regime": current_regime,
+                        "split": split,
                     })
 
         return pd.DataFrame(records)

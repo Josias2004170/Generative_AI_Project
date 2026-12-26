@@ -6,6 +6,30 @@ Paramètres et constantes pour la génération de données.
 from dataclasses import dataclass
 from typing import Literal
 from datetime import date, timedelta
+import json
+import os
+
+
+def load_asset_mapping():
+    """Charge le mapping des noms d'actifs depuis le fichier prive."""
+    mapping_path = "data/hidden/asset_mapping.json"
+    if os.path.exists(mapping_path):
+        with open(mapping_path, "r") as f:
+            return json.load(f)
+    else:
+        # Fallback si le fichier n'existe pas
+        return {
+            "AGRO": "Actif_01",
+            "ASSUR": "Actif_02",
+            "B-MC": "Actif_03",
+            "BANK": "Actif_04",
+            "CHIM": "Actif_05",
+            "DISTR": "Actif_06",
+            "IMMOB": "Actif_07",
+            "L-SI": "Actif_08",
+            "MINES": "Actif_09",
+            "TCOM": "Actif_10",
+        }
 
 
 @dataclass
@@ -17,8 +41,8 @@ class SimulationConfig:
 
     # Configuration des scénarios
     n_scenarios: int = 100
-    n_sessions: int = 252  # ~1 an de trading
-    start_date: date = date(2027, 1, 4)
+    n_sessions: int = 252  # 252 séances de trading (~1 an)
+    start_date: date = date(2027, 1, 4)  # Un mardi
 
     # Actifs à simuler (ordre correspond à Actif_01 à Actif_10)
     assets: list[str] = None
@@ -29,7 +53,7 @@ class SimulationConfig:
     # Horizon de prédiction
     horizon: int = 5  # séances
 
-    # Correspondance privée : nom réel -> nom exporté
+    # Correspondance privée : nom réel -> nom exporté (charge depuis fichier)
     asset_mapping: dict[str, str] = None
 
     def __post_init__(self):
@@ -37,18 +61,7 @@ class SimulationConfig:
             self.assets = ["AGRO", "ASSUR", "B-MC", "BANK", "CHIM", "DISTR", "IMMOB", "L-SI", "MINES", "TCOM"]
 
         if self.asset_mapping is None:
-            self.asset_mapping = {
-                "AGRO": "Actif_01",
-                "ASSUR": "Actif_02",
-                "B-MC": "Actif_03",
-                "BANK": "Actif_04",
-                "CHIM": "Actif_05",
-                "DISTR": "Actif_06",
-                "IMMOB": "Actif_07",
-                "L-SI": "Actif_08",
-                "MINES": "Actif_09",
-                "TCOM": "Actif_10",
-            }
+            self.asset_mapping = load_asset_mapping()
 
 
 @dataclass

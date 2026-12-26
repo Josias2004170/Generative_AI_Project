@@ -39,7 +39,8 @@ ENV/
 
 # Donnees sensibles et generées
 data/raw/
-data/hidden/
+data/hidden/*.json
+data/hidden/*.csv
 delivery/
 *.csv
 *.parquet

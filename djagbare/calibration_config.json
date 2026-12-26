@@ -28,17 +28,5 @@
     },
     "base_correlation": 0.3,
     "crisis_correlation_boost": 0.4
-  },
-  "asset_mapping": {
-    "AGRO": "Actif_01",
-    "ASSUR": "Actif_02",
-    "B-MC": "Actif_03",
-    "BANK": "Actif_04",
-    "CHIM": "Actif_05",
-    "DISTR": "Actif_06",
-    "IMMOB": "Actif_07",
-    "L-SI": "Actif_08",
-    "MINES": "Actif_09",
-    "TCOM": "Actif_10"
   }
 }

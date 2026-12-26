@@ -23,42 +23,57 @@ IA_Générative_projet/
 │   └── README.md
 ├── data/
 │   ├── raw/              # Données réelles (à remplir)
-│   └── hidden/           # Données privées (régimes, labels)
+│   └── hidden/           # Données privées (régimes, labels, mapping)
 ├── delivery/             # Fichiers à livrer à Rabab
 └── docs/                 # Documentation
 ```
 
-## Étape 1 - Complétée ✓
+## Étape 1 - Complétée ✓ (v2 avec corrections)
 
 ### Modules livrés
 
 1. **Schémas de validation** (`contracts/schemas.py`)
-   - Validation Pydantic pour tous les types de données
+   - Validation Pydantic 2 (field_validator)
    - Contraintes : prix > 0, probabilités dans [0,1], actifs valides
+   - Accepte les noms masqués (Actif_01 à Actif_10)
 
 2. **Simulation GBM** (`djagbare/simulation.py`)
    - Mouvement brownien géométrique multivarié
    - Régimes de Markov (bull, bear, crisis)
    - Corrélations dépendantes du régime
-   - 100 scénarios de 252 séances
+   - 100 scénarios de 252 séances de trading (sans week-ends)
+   - Colonne split explicite (calibration/validation)
 
 3. **Fondamentaux** (`djagbare/fundamentals.py`)
    - Valeur fondamentale, ROE, debt ratio
    - Mise à jour tous les ~20 séances
+   - fair_value predictif du rendement à 5 séances
+   - ROE et debt_ratio liés au régime
 
 4. **Actualités** (`djagbare/news.py`)
    - Titres selon le régime
    - Fausses nouvelles (5%)
-   - Nouvelles trompeusement positives (8%)
+   - Nouvelles trompeusement positives (8%) - templates plus subtiles
    - Titres ambigus (15%)
+
+### Corrections apportées (v2)
+
+1. **Suppression de la colonne regime** de prices.csv (plus de fuite de données)
+2. **Correction des schémas Pydantic 2** (Asset.validate remplacé par field_validator)
+3. **Mapping des noms déplacé** vers data/hidden/asset_mapping.json (vrai privé)
+4. **Dates corrigées** pour exclure les week-ends (jours de trading uniquement)
+5. **Fondamentaux rendus prédictifs** (fair_value corrélé aux rendements futurs)
+6. **News trompeuses moins évidentes** (templates plus subtiles)
+7. **Colonne split ajoutée** à tous les fichiers (calibration/validation explicite)
 
 ### Fichiers générés
 
-- `djagbare/prices.csv` - Prix avec régimes
-- `djagbare/fundamentals.csv` - Fondamentaux
+- `djagbare/prices.csv` - Prix (sans régime, avec split)
+- `djagbare/fundamentals.csv` - Fondamentaux (avec split)
 - `djagbare/news.csv` - Actualités (noms masqués)
 - `data/hidden/true_regimes.csv` - Régimes vrais (privé)
 - `data/hidden/news_labels.csv` - Labels des news (privé)
+- `data/hidden/asset_mapping.json` - Correspondance des noms (privé)
 
 ### Livraison à Rabab
 
@@ -73,19 +88,21 @@ Contenu du dossier delivery :
 - `fundamentals.csv` - Fondamentaux
 - `news.csv` - Nouveaux régimes (actualités)
 - `regimes.csv` - Régimes de marché (référence)
-- `calibration_config.json` - Configuration
+- `calibration_config.json` - Configuration (sans mapping)
 - `README_RABAB.md` - Instructions pour Rabab
 
 ## Configuration par défaut
 
-- **100 scénarios** de 252 séances
-- **Date de début** : 2027-01-04
+- **100 scénarios** de 252 séances de trading
+- **Date de début** : 2027-01-04 (mardi)
 - **10 actifs** : AGRO, ASSUR, B-MC, BANK, CHIM, DISTR, IMMOB, L-SI, MINES, TCOM
-- **Split** : 70% calibration, 30% validation
+- **Split** : 70% calibration, 30% validation (colonne split explicite)
 - **Horizon** : 5 séances
 - **Graine aléatoire** : 42
 
 ## Correspondance privée (noms exportés)
+
+La correspondance est stockée dans `data/hidden/asset_mapping.json` (privé, non livré).
 
 | Nom réel | Nom exporté |
 |----------|-------------|
@@ -153,8 +170,8 @@ En crise : ρ_t = 0.7, sinon ρ_t = 0.3
 
 ## À confirmer avec l'équipe
 
+- [x] Corrections suite à la revue de Rabab
 - [ ] Nombre de scénarios (100 par défaut)
 - [ ] Horizon (5 séances par défaut)
 - [ ] Actifs à inclure
-- [ ] Correspondance privée des noms
 - [ ] Emplacement des fichiers de sortie
