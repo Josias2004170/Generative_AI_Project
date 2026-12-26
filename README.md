@@ -151,8 +151,37 @@ python -m djagbare.deliver_to_rabab
 - [ ] Étape 3 : Sauts de Merton
 - [ ] Étape 4 : Scénarios de stress
 - [ ] Étape 5 : Analyse réalisme (comparaison réel/synthétique)
-- [ ] Étape 6 : Agent macro HMM
-- [ ] Étape 7 : Calibration directionnelle
+- [x] Étape 6 : HMM macro et `delivery/regime_probabilities.csv`
+- [ ] Étape 7 : Calibration directionnelle (en attente de `delivery/predictions.csv`)
+
+### HMM et calibration directionnelle
+
+Générer les probabilités filtrées des régimes depuis les seuls prix publics
+(l'entraînement du HMM n'utilise que les observations `calibration`) :
+
+```bash
+python -m djagbare.hmm
+```
+
+Le résultat `delivery/regime_probabilities.csv` contient `scenario_id`, `date`,
+`p_bull`, `p_bear` et `p_crisis`. Chaque ligne est une distribution normalisée;
+les probabilités sont filtrées, pas lissées avec les dates futures.
+Les émissions sont estimées sur `calibration`; la matrice de transition et la
+probabilité initiale uniforme reprennent la configuration publique du simulateur.
+
+Quand Rabab aura fourni `delivery/predictions.csv` (`scenario_id`, `date`,
+`asset`, `agent`, `p_up`, `split`), lancer la calibration :
+
+```bash
+python -m djagbare.calibration
+```
+
+Les paramètres Platt et isotonic sont ajustés sur le split `calibration`.
+Les prédictions de calibration exportées sont hors-fold, groupées par scénario;
+les métriques finales sont calculées sur `validation`. Les étiquettes directionnelles
+sont calculées à l'horizon configuré (5 séances par défaut), sans inclure les
+observations dont l'horizon traverse la frontière entre les splits. Les sorties sont
+`delivery/calibrated_predictions.csv` et `delivery/calibration_metrics.json`.
 
 ## Équations (Étape 1)
 
