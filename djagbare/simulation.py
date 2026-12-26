@@ -16,6 +16,8 @@ from .config import (
     sim_config,
     gbm_config,
     regime_config,
+    fundamentals_config,
+    BENCHMARK,
 )
 
 
@@ -44,10 +46,11 @@ def generate_trading_dates(start_date: date, n_sessions: int) -> List[date]:
 class ScenarioResult:
     """Résultat d'un scénario simulé."""
     scenario_id: int
-    prices: pd.DataFrame  # colonnes: date, asset, price, regime
+    prices: pd.DataFrame  # colonnes: scenario_id, date, asset, price, split
     fundamentals: pd.DataFrame
     news: pd.DataFrame
     true_regimes: pd.DataFrame  # Régimes réels (hidden)
+    latent_values: pd.DataFrame = None  # Valeur fondamentale cachée (dates x actifs)
 
 
 class MultivariateGBM:
@@ -227,9 +230,8 @@ class MultivariateGBM:
         # Prix initiaux aléatoires autour de 100
         initial_prices = np.random.uniform(80, 120, n_assets)
 
-        # Calculer les prix cumulés
-        log_prices = np.log(initial_prices) + np.cumsum(returns, axis=0)
-        prices = np.exp(log_prices)
+        # Prix et valeur fondamentale cachée, simulés séance par séance
+        prices, latent = self._simulate_paths(scenario_id, initial_prices, returns, regimes)
 
         # Créer le DataFrame des prix
         price_records = []
@@ -268,7 +270,36 @@ class MultivariateGBM:
             fundamentals=fundamentals_df,
             news=news_df,
             true_regimes=true_regimes_df,
+            latent_values=pd.DataFrame(latent, index=dates, columns=self.sim_config.assets),
         )
+
+    def _simulate_paths(self, scenario_id, initial_prices, returns, regimes):
+        """
+        Simule conjointement log V (valeur cachée) et log P (prix).
+
+            log V_t = log V_{t-1} + dérive_t + sigma_V * e_t
+            log P_t = log P_{t-1} + r_t + kappa * (log V_{t-1} - log P_{t-1})
+
+        Tout est causal : l'état en t ne dépend que de t-1 et des chocs de t.
+        L'écart V/P est donc informatif sur la suite sans lire le futur.
+        """
+        cfg = fundamentals_config
+        rng = np.random.default_rng([self.sim_config.random_seed, scenario_id, 7])
+        n_steps, n_assets = returns.shape
+
+        # Écart initial tiré dans la loi stationnaire approchée
+        gap_std = np.sqrt((0.02**2 + cfg.latent_volatility**2) / (2 * cfg.mean_reversion))
+        log_p = np.log(initial_prices)
+        log_v = log_p + rng.normal(0, gap_std, n_assets)
+
+        out_p, out_v = np.empty_like(returns), np.empty_like(returns)
+        for t in range(n_steps):
+            mu, sigma = self._get_regime_params(regimes[t])
+            gap = log_v - log_p
+            log_p = log_p + returns[t] + cfg.mean_reversion * gap
+            log_v = log_v + (mu - 0.5 * sigma**2) + cfg.latent_volatility * rng.standard_normal(n_assets)
+            out_p[t], out_v[t] = log_p, log_v
+        return np.exp(out_p), np.exp(out_v)
 
     def simulate_all_scenarios(self) -> List[ScenarioResult]:
         """
@@ -285,6 +316,22 @@ class MultivariateGBM:
         return results
 
 
+def compute_benchmark(prices: pd.DataFrame) -> pd.DataFrame:
+    """
+    MASI synthétique : indice équipondéré des dix actifs, base 100 à la 1re séance.
+
+    Hypothèse provisoire (pas de capitalisations disponibles) : à remplacer par
+    une pondération par capitalisation quand elle sera calibrée.
+    """
+    wide = prices.pivot(index=["scenario_id", "date"], columns="asset", values="price")
+    returns = wide.groupby(level="scenario_id").pct_change().mean(axis=1).fillna(0.0)
+    level = 100 * (1 + returns).groupby(level="scenario_id").cumprod()
+    out = level.rename("price").reset_index()
+    out["asset"] = BENCHMARK
+    split = prices[["scenario_id", "date", "split"]].drop_duplicates()
+    return out.merge(split, on=["scenario_id", "date"])[list(prices.columns)]
+
+
 def generate_prices_csv(results: List[ScenarioResult], output_path: str):
     """
     Génère le fichier CSV des prix au format attendu.
@@ -298,6 +345,10 @@ def generate_prices_csv(results: List[ScenarioResult], output_path: str):
     # Appliquer le mapping des noms d'actifs
     mapping = sim_config.asset_mapping
     all_prices["asset"] = all_prices["asset"].map(mapping)
+    all_prices = pd.concat([all_prices, compute_benchmark(all_prices)], ignore_index=True)
+
+    # Tri par nom masqué : l'ordre des lignes ne doit pas trahir la correspondance
+    all_prices = all_prices.sort_values(["scenario_id", "date", "asset"])
 
     # Sauvegarder
     all_prices.to_csv(output_path, index=False)

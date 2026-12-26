@@ -6,7 +6,7 @@ Ce module génère des données de marché synthétiques pour le projet EMI d'IA
 
 ## Fichiers livrés (Étape 1)
 
-1. **prices.csv** - Prix synthétiques avec régimes
+1. **prices.csv** - Prix synthétiques et MASI
 2. **fundamentals.csv** - Fondamentaux synthétiques
 3. news.csv - Actualités synthétiques
 4. **data/hidden/true_regimes.csv** - Vrais régimes (privé)
@@ -20,17 +20,8 @@ Ce module génère des données de marché synthétiques pour le projet EMI d'IA
 - **Split** : 70% calibration, 30% validation
 - **Horizon** : 5 séances
 
-**Correspondance privée** (noms exportés) :
-- AGRO → Actif_01
-- ASSUR → Actif_02
-- B-MC → Actif_03
-- BANK → Actif_04
-- CHIM → Actif_05
-- DISTR → Actif_06
-- IMMOB → Actif_07
-- L-SI → Actif_08
-- MINES → Actif_09
-- TCOM → Actif_10
+La correspondance entre noms réels et noms masqués est privée : elle est tirée au hasard au
+premier lancement et enregistrée dans `data/hidden/asset_mapping.json` (ignoré par Git).
 
 ## Équations
 
@@ -87,7 +78,18 @@ où :
 
 En crise, les corrélations sont plus fortes (effet de contagion).
 
-### 4. Paramètres par Régime
+### 4. Valeur fondamentale cachée
+
+```
+log V_t = log V_{t-1} + dérive_t + σ_V * e_t
+log P_t = log P_{t-1} + r_t + κ * (log V_{t-1} - log P_{t-1})
+fair_value_t = V_t * exp(bruit)
+```
+
+Le prix revient lentement vers V (κ = 0.02) : `fair_value` est informatif sans jamais lire
+un prix futur.
+
+### 5. Paramètres par Régime
 
 | Régime | μ (dérive) | σ (volatilité) |
 |--------|-----------|----------------|
@@ -99,23 +101,23 @@ En crise, les corrélations sont plus fortes (effet de contagion).
 
 ### prices.csv
 ```
-scenario_id, date, asset, price, regime
-1, 2027-01-04, Actif_01, 98.45, bull
-1, 2027-01-04, Actif_02, 102.30, bull
+scenario_id, date, asset, price, split
+1, 2027-01-04, Actif_01, 98.45, calibration
+1, 2027-01-04, MASI, 100.00, calibration
 ...
 ```
 
 ### fundamentals.csv
 ```
-scenario_id, available_at, asset, fair_value, roe, debt_ratio
-1, 2027-01-04, Actif_01, 100.20, 0.15, 0.45
+scenario_id, available_at, asset, fair_value, roe, debt_ratio, split
+1, 2027-01-04, Actif_01, 100.20, 0.15, 0.45, calibration
 ...
 ```
 
 ### news.csv
 ```
-scenario_id, available_at, asset, headline
-1, 2027-01-04, Actif_01, Actif_01 enregistre une forte croissance
+scenario_id, available_at, asset, headline, split
+1, 2027-01-04, Actif_01, Actif_01 enregistre une forte croissance, calibration
 ...
 ```
 

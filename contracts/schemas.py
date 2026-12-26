@@ -14,6 +14,9 @@ ALLOWED_ASSETS = {"AGRO", "ASSUR", "B-MC", "BANK", "CHIM", "DISTR", "IMMOB", "L-
 # Actifs masques (noms publics)
 ALLOWED_MASKED_ASSETS = {"Actif_01", "Actif_02", "Actif_03", "Actif_04", "Actif_05", "Actif_06", "Actif_07", "Actif_08", "Actif_09", "Actif_10"}
 
+# Benchmark : present dans les prix, ne recoit jamais de poids
+BENCHMARK = "MASI"
+
 # Regimes de marche
 ALLOWED_REGIMES = {"bull", "bear", "crisis"}
 
@@ -29,8 +32,8 @@ class PriceRecord(BaseModel):
     @field_validator('asset')
     @classmethod
     def asset_valid(cls, v):
-        """Valide que l'actif est dans la liste des actifs masques."""
-        if v not in ALLOWED_MASKED_ASSETS:
+        """Valide que l'actif est masque, ou qu'il s'agit du benchmark."""
+        if v not in ALLOWED_MASKED_ASSETS | {BENCHMARK}:
             raise ValueError(f"Asset must be one of {ALLOWED_MASKED_ASSETS}")
         return v
 
@@ -55,14 +58,14 @@ class FundamentalRecord(BaseModel):
 
 
 class NewsRecord(BaseModel):
-    """Enregistrement d'actualités synthétiques."""
+    """Actualité publique : aucun label de vérité (extra interdit)."""
+    model_config = {"extra": "forbid"}
+
     scenario_id: int = Field(..., gt=0)
     available_at: date
     asset: str  # Accepte les noms masques
     headline: str
-    is_fake: bool = False
-    is_misleading: bool = False
-    true_regime: str = None
+    split: Literal["calibration", "validation"]
 
     @field_validator('asset')
     @classmethod

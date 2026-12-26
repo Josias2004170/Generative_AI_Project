@@ -47,8 +47,8 @@ IA_Générative_projet/
 3. **Fondamentaux** (`djagbare/fundamentals.py`)
    - Valeur fondamentale, ROE, debt ratio
    - Mise à jour tous les ~20 séances
-   - fair_value predictif du rendement à 5 séances
-   - ROE et debt_ratio liés au régime
+   - fair_value : observation bruitée d'une valeur cachée vers laquelle le prix revient
+   - ROE et debt_ratio propres à l'actif, faiblement liés au régime retardé
 
 4. **Actualités** (`djagbare/news.py`)
    - Titres selon le régime
@@ -65,6 +65,15 @@ IA_Générative_projet/
 5. **Fondamentaux rendus prédictifs** (fair_value corrélé aux rendements futurs)
 6. **News trompeuses moins évidentes** (templates plus subtiles)
 7. **Colonne split ajoutée** à tous les fichiers (calibration/validation explicite)
+
+### Corrections apportées (v3)
+
+1. **Fuite du futur supprimée** : `fair_value` n'utilise plus le prix à 5 séances
+2. **Régime moins révélé** par `roe`, `debt_ratio` et le ton des titres
+3. **MASI ajouté** à prices.csv (équipondéré, provisoire)
+4. **regimes.csv retiré** de la livraison
+5. **Split ajouté** à news.csv
+6. **Correspondance des actifs** retirée du code et de la documentation
 
 ### Fichiers générés
 
@@ -86,15 +95,14 @@ python -m djagbare.deliver_to_rabab
 Contenu du dossier delivery :
 - `prices.csv` - Simulations des prix
 - `fundamentals.csv` - Fondamentaux
-- `news.csv` - Nouveaux régimes (actualités)
-- `regimes.csv` - Régimes de marché (référence)
+- `news.csv` - Actualités (avec split)
 - `calibration_config.json` - Configuration (sans mapping)
 - `README_RABAB.md` - Instructions pour Rabab
 
 ## Configuration par défaut
 
 - **100 scénarios** de 252 séances de trading
-- **Date de début** : 2027-01-04 (mardi)
+- **Date de début** : 2027-01-04 (lundi)
 - **10 actifs** : AGRO, ASSUR, B-MC, BANK, CHIM, DISTR, IMMOB, L-SI, MINES, TCOM
 - **Split** : 70% calibration, 30% validation (colonne split explicite)
 - **Horizon** : 5 séances
@@ -104,18 +112,7 @@ Contenu du dossier delivery :
 
 La correspondance est stockée dans `data/hidden/asset_mapping.json` (privé, non livré).
 
-| Nom réel | Nom exporté |
-|----------|-------------|
-| AGRO     | Actif_01    |
-| ASSUR    | Actif_02    |
-| B-MC     | Actif_03    |
-| BANK     | Actif_04    |
-| CHIM     | Actif_05    |
-| DISTR    | Actif_06    |
-| IMMOB    | Actif_07    |
-| L-SI     | Actif_08    |
-| MINES    | Actif_09    |
-| TCOM     | Actif_10    |
+Elle est tirée au hasard au premier lancement ; ne jamais la recopier dans le code ou la documentation.
 
 ## Installation
 

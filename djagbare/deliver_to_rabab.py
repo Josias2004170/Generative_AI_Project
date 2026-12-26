@@ -3,7 +3,7 @@ Script de livraison des fichiers a Rabab.
 Prepare les 4 fichiers demandes :
 1. Simulations des prix (prices.csv)
 2. Fondamentaux (fundamentals.csv)
-3. Nouveaux regimes (news.csv + true_regimes.csv pour reference)
+3. Actualites (news.csv)
 4. Calibrations (fichier de configuration)
 
 Les fichiers sont copies dans un dossier delivery/ pour transmission.
@@ -30,7 +30,6 @@ def prepare_delivery():
         "prices.csv": "djagbare/prices.csv",
         "fundamentals.csv": "djagbare/fundamentals.csv",
         "news.csv": "djagbare/news.csv",
-        "regimes.csv": "data/hidden/true_regimes.csv",
         "calibration_config.json": "djagbare/calibration_config.json",
     }
 
@@ -43,9 +42,13 @@ def prepare_delivery():
         else:
             print(f"  [MISSING] {dest_name} <- {source_path}")
 
+    if os.path.exists(os.path.join(delivery_dir, "regimes.csv")):
+        print("  [ATTENTION] delivery/regimes.csv (ancienne livraison) contient la "
+              "verite cachee : a supprimer avant envoi")
+
     # Creer un fichier README pour Rabab
     readme_lines = [
-        "# Livraison a Rabab - Projet EMI IA Generative (v2 - Corrections)",
+        "# Livraison a Rabab - Projet EMI IA Generative (v3)",
         "",
         f"Date de livraison : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         "",
@@ -55,7 +58,7 @@ def prepare_delivery():
         "2. **Correction des schemas Pydantic 2** (Asset.validate remplace par field_validator)",
         "3. **Mapping des noms deplace** vers data/hidden/asset_mapping.json (vrai prive)",
         "4. **Dates corriges** pour exclure les week-ends (jours de trading uniquement)",
-        "5. **Fondamentaux rendus predictifs** (fair_value correle aux rendements futurs)",
+        "5. **Fondamentaux rendus predictifs** (retour du prix vers une valeur cachee, sans lecture du futur)",
         "6. **News trompeuses moins evidentes** (templates plus subtiles)",
         "7. **Colonne split ajoutee** a tous les fichiers (calibration/validation explicite)",
         "",
@@ -63,7 +66,7 @@ def prepare_delivery():
         "",
         "1. **prices.csv** - Simulations des prix synthetiques",
         "   - Colonnes : scenario_id, date, asset, price, split",
-        "   - Actifs masques : Actif_01 a Actif_10",
+        "   - Actifs masques : Actif_01 a Actif_10, plus MASI (benchmark equipondere provisoire)",
         "   - 100 scenarios de 252 seances de trading",
         "   - Dates : 2027-01-04 a fin 2027 (sans week-ends)",
         "   - Split : 70% calibration, 30% validation",
@@ -71,20 +74,15 @@ def prepare_delivery():
         "2. **fundamentals.csv** - Fondamentaux synthetiques",
         "   - Colonnes : scenario_id, available_at, asset, fair_value, roe, debt_ratio, split",
         "   - Mise a jour tous les ~20 seances",
-        "   - fair_value predictif du rendement a 5 seances",
-        "   - roe et debt_ratio lies au regime (mais regime non divulgue)",
+        "   - fair_value : observation bruitee de la valeur cachee a la date de publication",
+        "   - roe et debt_ratio : propres a l'actif, faiblement lies au regime retarde",
         "",
         "3. **news.csv** - Actualites synthetiques",
-        "   - Colonnes : scenario_id, available_at, asset, headline",
+        "   - Colonnes : scenario_id, available_at, asset, headline, split",
         "   - Contient des fausses nouvelles et news trompeuses (plus subtiles)",
         "   - Titres ambigus inclus",
         "",
-        "4. **regimes.csv** - Regimes de marche (reference)",
-        "   - Colonnes : scenario_id, date, regime",
-        "   - Regimes : bull, bear, crisis",
-        "   - Ce fichier est pour information SEULEMENT, les agents ne doivent pas l'utiliser",
-        "",
-        "5. **calibration_config.json** - Configuration de la simulation",
+        "4. **calibration_config.json** - Configuration de la simulation",
         "   - Contient les parametres de simulation (sans le mapping des noms)",
         "   - Permet de reproduire la simulation",
         "",
@@ -110,7 +108,6 @@ def prepare_delivery():
         "   - Generer predictions.csv",
         "",
         "2. Respecter le split calibration/validation (colonne split)",
-        "3. Ne pas utiliser les regimes (regimes.csv) pour l'entrainement",
         "",
         "## Contact",
         "",

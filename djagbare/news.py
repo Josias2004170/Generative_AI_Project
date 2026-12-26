@@ -157,7 +157,11 @@ class NewsGenerator:
                         is_misleading = False
                     else:
                         # News normale selon le régime
-                        headline = self._get_title_for_regime(asset, current_regime)
+                        # Le ton ne suit le régime qu'une partie du temps
+                        tone = current_regime
+                        if np.random.random() >= self.news_config.regime_fidelity:
+                            tone = str(np.random.choice(list(self.title_templates)))
+                        headline = self._get_title_for_regime(asset, tone)
                         is_fake = False
                         is_misleading = False
 
@@ -207,8 +211,8 @@ def generate_news_csv(
         all_news_df["headline"] = all_news_df["headline"].str.replace(real_name, masked_name)
 
     # Ne garder que les colonnes publiques
-    public_columns = ["scenario_id", "available_at", "asset", "headline"]
-    all_news_df = all_news_df[public_columns]
+    public_columns = ["scenario_id", "available_at", "asset", "headline", "split"]
+    all_news_df = all_news_df[public_columns].sort_values(["scenario_id", "available_at", "asset"])
 
     all_news_df.to_csv(output_path, index=False)
     print(f"Actualités sauvegardées dans {output_path}")

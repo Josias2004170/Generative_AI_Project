@@ -6,30 +6,31 @@ Paramètres et constantes pour la génération de données.
 from dataclasses import dataclass
 from typing import Literal
 from datetime import date, timedelta
+from pathlib import Path
 import json
-import os
+import secrets
+
+
+HIDDEN_DIR = Path(__file__).resolve().parent.parent / "data" / "hidden"
+REAL_ASSETS = ["AGRO", "ASSUR", "B-MC", "BANK", "CHIM", "DISTR", "IMMOB", "L-SI", "MINES", "TCOM"]
+BENCHMARK = "MASI"
 
 
 def load_asset_mapping():
-    """Charge le mapping des noms d'actifs depuis le fichier prive."""
-    mapping_path = "data/hidden/asset_mapping.json"
-    if os.path.exists(mapping_path):
-        with open(mapping_path, "r") as f:
-            return json.load(f)
-    else:
-        # Fallback si le fichier n'existe pas
-        return {
-            "AGRO": "Actif_01",
-            "ASSUR": "Actif_02",
-            "B-MC": "Actif_03",
-            "BANK": "Actif_04",
-            "CHIM": "Actif_05",
-            "DISTR": "Actif_06",
-            "IMMOB": "Actif_07",
-            "L-SI": "Actif_08",
-            "MINES": "Actif_09",
-            "TCOM": "Actif_10",
-        }
+    """Charge la correspondance privee, ou en tire une au hasard au premier lancement.
+
+    Elle n'est jamais ecrite dans le code ni dans la documentation : seul le
+    fichier data/hidden/asset_mapping.json (ignore par Git) la contient.
+    """
+    mapping_path = HIDDEN_DIR / "asset_mapping.json"
+    if mapping_path.exists():
+        return json.loads(mapping_path.read_text(encoding="utf-8"))
+    masked = [f"Actif_{i:02d}" for i in range(1, len(REAL_ASSETS) + 1)]
+    secrets.SystemRandom().shuffle(masked)
+    mapping = dict(zip(REAL_ASSETS, masked))
+    HIDDEN_DIR.mkdir(parents=True, exist_ok=True)
+    mapping_path.write_text(json.dumps(mapping, indent=2), encoding="utf-8")
+    return mapping
 
 
 @dataclass
@@ -42,9 +43,9 @@ class SimulationConfig:
     # Configuration des scénarios
     n_scenarios: int = 100
     n_sessions: int = 252  # 252 séances de trading (~1 an)
-    start_date: date = date(2027, 1, 4)  # Un mardi
+    start_date: date = date(2027, 1, 4)  # Un lundi
 
-    # Actifs à simuler (ordre correspond à Actif_01 à Actif_10)
+    # Actifs à simuler (noms réels ; correspondance privée)
     assets: list[str] = None
 
     # Split calibration/validation
@@ -58,7 +59,7 @@ class SimulationConfig:
 
     def __post_init__(self):
         if self.assets is None:
-            self.assets = ["AGRO", "ASSUR", "B-MC", "BANK", "CHIM", "DISTR", "IMMOB", "L-SI", "MINES", "TCOM"]
+            self.assets = list(REAL_ASSETS)
 
         if self.asset_mapping is None:
             self.asset_mapping = load_asset_mapping()
@@ -175,8 +176,13 @@ class FundamentalsConfig:
     roe_range: tuple[float, float] = (-0.1, 0.25)  # -10% à 25%
     debt_ratio_range: tuple[float, float] = (0.1, 0.8)
 
-    # Volatilité des fondamentaux
-    fundamentals_volatility: float = 0.02
+    # Valeur fondamentale cachée V : marche aléatoire propre à chaque actif.
+    # Le prix revient vers V : r_t += mean_reversion * (log V_{t-1} - log P_{t-1})
+    mean_reversion: float = 0.02
+    latent_volatility: float = 0.01
+
+    # Bruit (log) d'observation de V dans fair_value
+    fair_value_noise: float = 0.03
 
 
 @dataclass
@@ -191,6 +197,10 @@ class NewsConfig:
 
     # Probabilité de titre ambigu
     ambiguous_probability: float = 0.15
+
+    # Probabilité que le ton d'un titre suive le régime courant
+    # (sinon le ton est tiré au hasard parmi les trois)
+    regime_fidelity: float = 0.3
 
     # Fréquence des nouvelles (en séances)
     news_frequency: int = 5
