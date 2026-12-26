@@ -2,7 +2,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m djagbare.main && python -m djagbare.deliver_to_rabab   # données
+python -m djagbare.main && python -m djagbare.deliver_to_team   # données
 python main.py                                                   # chaîne complète
 python -m pytest tests                                           # tests
 ```

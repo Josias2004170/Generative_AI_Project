@@ -18,7 +18,9 @@ IA_Générative_projet/
 │   ├── fundamentals.py   # Fondamentaux synthétiques
 │   ├── news.py           # Actualités synthétiques
 │   ├── main.py           # Script principal
-│   ├── deliver_to_rabab.py # Livraison à Rabab
+│   ├── deliver_to_team.py  # Livraison des données observables
+│   ├── deliver_to_inas.py  # Livraison des données oracle
+│   ├── oracle.py         # Données oracle
 │   ├── calibration_config.json
 │   └── README.md
 ├── data/
@@ -56,6 +58,11 @@ IA_Générative_projet/
    - Nouvelles trompeusement positives (8%) - templates plus subtiles
    - Titres ambigus (15%)
 
+5. **Données pour Inas** (`djagbare/oracle.py`)
+   - Métadonnées des scénarios (type, split)
+   - Données pour l'oracle (rendements espérés, covariances)
+   - Matrices de covariance dépendantes du régime
+
 ### Corrections apportées (v2)
 
 1. **Suppression de la colonne regime** de prices.csv (plus de fuite de données)
@@ -80,19 +87,22 @@ IA_Générative_projet/
 - `djagbare/prices.csv` - Prix (sans régime, avec split)
 - `djagbare/fundamentals.csv` - Fondamentaux (avec split)
 - `djagbare/news.csv` - Actualités (noms masqués)
+- `djagbare/scenario_metadata.csv` - Métadonnées des scénarios (pour Inas)
+- `djagbare/oracle_data.csv` - Données pour l'oracle (pour Inas)
 - `data/hidden/true_regimes.csv` - Régimes vrais (privé)
 - `data/hidden/news_labels.csv` - Labels des news (privé)
 - `data/hidden/asset_mapping.json` - Correspondance des noms (privé)
 
-### Livraison à Rabab
+### Livraison à l'équipe
 
-Les fichiers sont prêts dans le dossier `delivery/` :
+Les fichiers sont prêts dans les dossiers `delivery/` (pour toute l'équipe) et `delivery_inas/` (pour Inas uniquement) :
 
 ```bash
-python -m djagbare.deliver_to_rabab
+python -m djagbare.deliver_to_team
+python -m djagbare.deliver_to_inas
 ```
 
-Contenu du dossier delivery :
+Contenu du dossier delivery (pour toute l'équipe) :
 - `prices.csv` - Simulations des prix
 - `fundamentals.csv` - Fondamentaux
 - `news.csv` - Actualités (avec split)
@@ -128,10 +138,10 @@ pip install -r requirements.txt
 python -m djagbare.main
 ```
 
-### Préparer la livraison à Rabab
+### Préparer la livraison à l'équipe
 
 ```bash
-python -m djagbare.deliver_to_rabab
+python -m djagbare.deliver_to_team
 ```
 
 ## Prochaines étapes

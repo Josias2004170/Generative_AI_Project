@@ -42,6 +42,7 @@ data/raw/
 data/hidden/*.json
 data/hidden/*.csv
 delivery/
+delivery_inas/
 *.csv
 *.parquet
 *.h5

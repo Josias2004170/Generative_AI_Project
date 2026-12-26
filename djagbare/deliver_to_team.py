@@ -1,12 +1,11 @@
 """
-Script de livraison des fichiers a Rabab.
-Prepare les 4 fichiers demandes :
-1. Simulations des prix (prices.csv)
-2. Fondamentaux (fundamentals.csv)
-3. Actualites (news.csv)
-4. Calibrations (fichier de configuration)
+Script de livraison des fichiers a l'equipe (Rabab et Inas).
+Prepare les fichiers pour :
+- Rabab : Agents predictifs, backtest
+- Inas : Risque, optimisation
 
 Les fichiers sont copies dans un dossier delivery/ pour transmission.
+Les donnees oracle (futur, vrai regime) passent uniquement par deliver_to_inas.py.
 """
 
 import os
@@ -15,10 +14,10 @@ from datetime import datetime
 
 
 def prepare_delivery():
-    """Prepare les fichiers pour livraison a Rabab."""
+    """Prepare les fichiers pour livraison a l'equipe."""
 
     print("=" * 60)
-    print("Preparation des fichiers pour livraison a Rabab")
+    print("Preparation des fichiers pour livraison a l'equipe")
     print("=" * 60)
 
     # Creer le dossier de livraison
@@ -42,13 +41,14 @@ def prepare_delivery():
         else:
             print(f"  [MISSING] {dest_name} <- {source_path}")
 
-    if os.path.exists(os.path.join(delivery_dir, "regimes.csv")):
-        print("  [ATTENTION] delivery/regimes.csv (ancienne livraison) contient la "
-              "verite cachee : a supprimer avant envoi")
+    for name in ("regimes.csv", "oracle_data.csv", "scenario_metadata.csv"):
+        if os.path.exists(os.path.join(delivery_dir, name)):
+            print(f"  [ATTENTION] delivery/{name} (ancienne livraison) contient la "
+                  "verite cachee : a supprimer avant envoi")
 
     # Creer un fichier README pour Rabab
     readme_lines = [
-        "# Livraison a Rabab - Projet EMI IA Generative (v3)",
+        "# Livraison a l'equipe - Projet EMI IA Generative (v3)",
         "",
         f"Date de livraison : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         "",
@@ -63,6 +63,8 @@ def prepare_delivery():
         "7. **Colonne split ajoutee** a tous les fichiers (calibration/validation explicite)",
         "",
         "## Fichiers inclus",
+        "",
+        "### Donnees observables (Rabab et Inas)",
         "",
         "1. **prices.csv** - Simulations des prix synthetiques",
         "   - Colonnes : scenario_id, date, asset, price, split",
@@ -96,6 +98,7 @@ def prepare_delivery():
         "",
         "- Les noms d'actifs (Actif_01 a Actif_10) sont masques",
         "- La correspondance reelle est dans data/hidden/asset_mapping.json (prive)",
+        "- Les donnees oracle sont livrees a part, a Inas uniquement (delivery_inas/)",
         "- Aucune information future n'est accessible aux agents",
         "- Les donnees respectent les contraintes temporelles du contrat",
         "- La colonne split est explicite dans chaque fichier",

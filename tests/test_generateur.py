@@ -48,8 +48,9 @@ def test_schemas(folder):
 
 
 def test_verite_cachee_non_livree():
-    source = open("djagbare/deliver_to_rabab.py", encoding="utf-8").read()
-    assert "true_regimes" not in source and "news_labels" not in source
+    source = open("djagbare/deliver_to_team.py", encoding="utf-8").read()
+    for hidden in ("true_regimes", "news_labels", "djagbare/oracle_data", "djagbare/scenario_metadata"):
+        assert hidden not in source
 
 
 def test_masi_equipondere(folder):
