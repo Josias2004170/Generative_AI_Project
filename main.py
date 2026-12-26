@@ -1,0 +1,70 @@
+"""Chaîne complète : données -> agents -> calibration -> backtest -> CSV d'échange.
+
+    python main.py                       # tous les scénarios
+    python main.py --scenarios 20        # essai rapide
+    python main.py --llm paquet.module:fonction   # ajoute « LLM seul »
+"""
+
+import argparse
+import importlib
+from pathlib import Path
+
+from contracts.interfaces import BENCHMARK
+from rabab import doubles
+from rabab.agents import fit_agents
+from rabab.backtest import direction_labels, make_views, rebalance_dates, run, views_frame
+from rabab.data import load_market
+from rabab.evaluate import backtest_summary, forecast_metrics
+from rabab.llm_only import LLMOnly
+
+
+def pipeline(market, llm=None, cost_bps=10.0):
+    agents = fit_agents(market, rebalance_dates)
+    raw = make_views(market, agents)
+    labels = direction_labels(market)
+    predictions = views_frame(raw)[["scenario_id", "split", "date", "asset", "agent", "p_up"]]
+
+    # --- Points d'intégration : remplacer les doubles par les modules réels ---
+    calibrate = doubles.PlattDouble().fit(predictions, labels)   # Djagbare
+    macro = doubles.macro_double                                 # Djagbare (HMM)
+    strategies = {
+        "equal_weight": doubles.equal_weight,
+        "classique_double": doubles.inverse_volatility,          # Inas
+        "agents_double": doubles.views_tilt,                     # Inas (Black-Litterman)
+    }
+    if llm is not None:
+        strategies["llm_seul"] = LLMOnly(llm)
+
+    views = {k: [calibrate(v) for v in vs] for k, vs in raw.items()}
+    daily, weights, decisions = run(market, BENCHMARK, views, strategies, macro, cost_bps=cost_bps)
+    return {"predictions": predictions, "direction_labels": labels, "views_exchange": views_frame(views),
+            "weights_exchange": weights, "decisions_exchange": decisions, "backtest_returns": daily}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="delivery")
+    ap.add_argument("--out", default="data/exchange")
+    ap.add_argument("--scenarios", type=int)
+    ap.add_argument("--cost-bps", type=float, default=10.0)
+    ap.add_argument("--llm", help="paquet.module:fonction (prompt -> texte)")
+    args = ap.parse_args()
+    llm = None
+    if args.llm:
+        module, name = args.llm.split(":")
+        llm = getattr(importlib.import_module(module), name)
+
+    tables = pipeline(load_market(args.data, args.scenarios), llm, args.cost_bps)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, df in tables.items():
+        df.to_csv(out / f"{name}.csv", index=False, encoding="utf-8")
+
+    print(forecast_metrics(tables["views_exchange"], tables["direction_labels"]).round(3).to_string())
+    print("\nBacktest, validation, net de coûts (doubles de test, pas les modèles d'Inas)")
+    print(backtest_summary(tables["backtest_returns"]).round(4).to_string())
+    print(f"\nCSV écrits dans {out}/")
+
+
+if __name__ == "__main__":
+    main()

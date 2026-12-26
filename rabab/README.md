@@ -1,0 +1,43 @@
+# Module Rabab : agents, intervalles et backtest
+
+```bash
+pip install -r requirements.txt
+python -m djagbare.main && python -m djagbare.deliver_to_rabab   # données
+python main.py                                                   # chaîne complète
+python -m pytest tests                                           # tests
+```
+
+| Fichier | Rôle |
+|---|---|
+| `data.py` | Contrôle des CSV et `observe(t)` : seulement l'information disponible en t |
+| `agents.py` | Agents technique, fondamental, sentiment ; `p_up`, `q`, `sigma`, intervalle à 90 % |
+| `llm_only.py` | Stratégie « LLM seul », indépendante du fournisseur |
+| `backtest.py` | Rééquilibrage tous les 5 jours, poids appliqués à partir de t+1, coûts |
+| `evaluate.py` | AUC, Brier, couverture, résumé du backtest |
+| `doubles.py` | Remplaçants provisoires des modules de Djagbare et d'Inas |
+
+## Fichiers produits (`data/exchange/`)
+
+- Vers Djagbare : `predictions.csv` (probabilités brutes) et `direction_labels.csv`
+- Vers Inas : `views_exchange.csv`, `weights_exchange.csv`, `decisions_exchange.csv`, `backtest_returns.csv`
+
+## Choix méthodologiques
+
+- Les agents apprennent sur la calibration seulement. Les dates dont l'étiquette à 5 séances
+  déborde sur la validation sont exclues.
+- Les prévisions du split calibration viennent d'une validation croisée par scénario : Djagbare
+  calibre donc sur des prévisions hors échantillon.
+- `confidence` = probabilité calibrée du sens prévu. Pour Ω, utiliser `sigma`.
+- `sigma` est en rendement à 5 séances, et suit la volatilité récente de chaque actif.
+- Coût par défaut : 10 points de base par unité de rotation (achats + ventes). À valider en équipe.
+
+## Intégration
+
+Les points de branchement sont regroupés dans `pipeline()` de `main.py` ; signatures dans
+`contracts/interfaces.py`.
+
+- Djagbare : `macro(observation) -> {p_bull, p_bear, p_crisis}` et `calibrate(view) -> view`
+- Inas : `construct(obs, views, h, regime) -> Decision(weights, veto, justification)`.
+  `regime` a été ajouté à la signature du contrat pour permettre le veto en crise.
+
+Les stratégies suffixées `_double` ne sont pas des résultats du projet.

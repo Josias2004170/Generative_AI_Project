@@ -1,0 +1,70 @@
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from contracts.interfaces import ASSETS, Decision
+from rabab import doubles
+from rabab.backtest import check_decision, rebalance_dates, run
+
+
+def toy(returns):
+    """Marché jouet : rendements quotidiens imposés (séances x actifs)."""
+    prices = pd.DataFrame(100 * np.cumprod(1 + returns, axis=0), columns=ASSETS,
+                          index=pd.bdate_range("2027-01-04", periods=len(returns)))
+    return SimpleNamespace(
+        id=1, dates=prices.index, prices=prices, benchmark=prices.mean(axis=1),
+        splits=np.array(["validation"] * len(prices)),
+        observe=lambda t: SimpleNamespace(split="validation", date=prices.index[t].date(), t=t))
+
+
+def go(sc, strategy, cost):
+    views = {(1, t): [] for t in rebalance_dates(sc)}
+    return run([sc], "MASI", views, {"s": strategy}, lambda o: {}, cost_bps=cost)
+
+
+def test_decision_appliquee_le_lendemain():
+    """Un saut le jour même de la décision ne doit jamais être encaissé."""
+    r = np.zeros((31, 10))
+    r[20, 0] = 0.50   # jour de décision
+    r[21, 0] = 0.10   # lendemain
+    d = go(toy(r), lambda *_: Decision(np.eye(10)[0]), 0)[0]
+    s = d[d.strategy == "s"]
+    assert len(s) == 10
+    assert (1 + s.net_return).prod() - 1 == pytest.approx(0.10)
+
+
+def test_couts_et_rotation():
+    r = np.zeros((31, 10))
+    r[21:26, 0] = 0.10
+    daily, _, dec = go(toy(r), lambda *_: Decision(np.full(10, 0.1)), 10)
+    g = 1.1 ** 5
+    drifted = np.array([0.1 * g] + [0.1] * 9) / (0.1 * g + 0.9)
+    assert dec["turnover"].tolist() == pytest.approx([1.0, np.abs(drifted - 0.1).sum()])
+    s = daily[daily.strategy == "s"]
+    assert (1 + s.gross_return).prod() == pytest.approx(0.1 * g + 0.9)
+    expected = (0.1 * g + 0.9) * (1 - 0.001) * (1 - 0.001 * dec["turnover"][1])
+    assert (1 + s.net_return).prod() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("w", [np.full(10, 0.2), np.r_[-0.1, 0.2, np.full(8, 0.1125)], np.full(9, 1 / 9),
+                               np.full(10, np.nan)])
+def test_poids_hors_contrat_refuses(w):
+    with pytest.raises(ValueError):
+        check_decision(Decision(w))
+
+
+def test_chaine_complete(market):
+    from main import pipeline
+    out = pipeline(market[:6])
+    w = out["weights_exchange"]
+    np.testing.assert_allclose(w.groupby(["scenario_id", "date", "strategy"])["weight"].sum(), 1)
+    assert "MASI" not in set(w["asset"])
+    assert not out["views_exchange"].isna().any().any()
+    assert "llm_seul" not in set(w["strategy"])
+
+
+def test_macro_double(market):
+    p = doubles.macro_double(market[0].observe(50))
+    assert sum(p.values()) == pytest.approx(1) and min(p.values()) >= 0
