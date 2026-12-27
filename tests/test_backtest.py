@@ -65,6 +65,26 @@ def test_chaine_complete(market):
     assert "llm_seul" not in set(w["strategy"])
 
 
+def test_llm_limite_a_la_validation(market):
+    import json
+    from main import pipeline
+    calls = []
+
+    def fake(prompt):
+        calls.append(prompt)
+        return json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": "x"})
+
+    out = pipeline(market[:6], fake, llm_scenarios=2)
+    assert len(calls) == 2 * 16
+    d = out["backtest_returns"]
+    llm = d[d["strategy"] == "llm_seul"]
+    assert set(llm["scenario_id"]) == {1, 2} and set(llm["split"]) == {"validation"}
+    assert (llm.groupby("scenario_id").size() == 76).all()
+    # mêmes poids que l'équipondéré : mêmes rendements bruts
+    ref = d[(d["strategy"] == "equal_weight") & (d["split"] == "validation") & d["scenario_id"].isin([1, 2])]
+    np.testing.assert_allclose(llm["gross_return"], ref["gross_return"], atol=1e-3)
+
+
 def test_macro_double(market):
     p = doubles.macro_double(market[0].observe(50))
     assert sum(p.values()) == pytest.approx(1) and min(p.values()) >= 0

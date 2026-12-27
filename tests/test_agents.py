@@ -90,7 +90,72 @@ def test_llm_seul(market):
     good = json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": "ok"})
     w, why = parse_response(f"```json\n{good}\n```")
     assert w.sum() == pytest.approx(1) and why == "ok"
+    w, why = parse_response(good.replace("0.1", "0.2"))
+    assert w.sum() == pytest.approx(1) and "normalisée" in why
     for bad in ["désolé", '{"weights": {"Actif_01": 1}}', good.replace("0.1", "-0.1"), good.replace("0.1", "NaN")]:
         llm = LLMOnly(lambda _: bad)
         d = llm(obs, [], 5, {})
         assert llm.failures == 1 and d.justification.startswith("REPLI")
+
+
+@pytest.fixture
+def serveur(monkeypatch, tmp_path):
+    """Faux serveur HTTP local : renvoie les réponses de `replies`, note les requêtes."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from types import SimpleNamespace
+    from rabab import llm_only
+    state = SimpleNamespace(seen=[], replies=[])
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            state.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            body = json.dumps(state.replies.pop(0)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state.url = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(llm_only, "CACHE", tmp_path)
+    yield state
+    server.shutdown()
+    server.server_close()
+
+
+def test_client_ollama(serveur, monkeypatch):
+    from rabab import ollama
+    monkeypatch.setenv("OLLAMA_URL", serveur.url)
+    serveur.replies = [{"message": {"content": "réponse"}}]
+    assert ollama.complete("a") == ollama.complete("a") == "réponse"  # 2e fois : cache
+    assert len(serveur.seen) == 1 and serveur.seen[0]["options"]["temperature"] == 0
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
+    with pytest.raises(RuntimeError, match="injoignable"):
+        ollama.complete("b")
+
+
+def test_appels_paralleles_et_panne(market):
+    seen = []
+
+    def fake(prompt):
+        seen.append(prompt)
+        return json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": ""})
+
+    fake.workers = 4
+    llm = LLMOnly(fake, max_scenarios=1)
+    llm.prefetch(market, rebalance_dates)
+    assert len(seen) == 16
+    llm(market[0].observe(175), [], 5, {})
+    assert len(seen) == 16  # déjà prêt
+
+    def panne(prompt):
+        raise RuntimeError("API indisponible")
+
+    with pytest.raises(RuntimeError, match="indisponible"):
+        LLMOnly(panne, 1).prefetch(market, rebalance_dates)

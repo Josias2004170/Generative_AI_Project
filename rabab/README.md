@@ -12,9 +12,23 @@ python -m pytest tests                                           # tests
 | `data.py` | Contrôle des CSV et `observe(t)` : seulement l'information disponible en t |
 | `agents.py` | Agents technique, fondamental, sentiment ; `p_up`, `q`, `sigma`, intervalle à 90 % |
 | `llm_only.py` | Stratégie « LLM seul », indépendante du fournisseur |
+| `ollama.py` | Client Ollama : modèle local et gratuit |
 | `backtest.py` | Rééquilibrage tous les 5 jours, poids appliqués à partir de t+1, coûts |
 | `evaluate.py` | AUC, Brier, couverture, résumé du backtest |
 | `doubles.py` | Remplaçants provisoires des modules de Djagbare et d'Inas |
+
+## LLM seul
+
+```bash
+ollama pull llama3.2:3b     # gratuit, local, environ 2 Go
+python main.py --llm rabab.ollama:complete --llm-scenarios 5
+```
+
+Prévoir environ 3 Go de RAM libre. Le modèle décide seulement sur la validation : 16 appels par scénario. Il achète donc son
+portefeuille au début de la validation, coût compris. Comparer avec `ecart_reference`, calculé
+sur les mêmes scénarios. Les réponses sont gardées dans `data/llm_cache/` : relancer ne refait
+pas les appels. Autre modèle : variable
+`OLLAMA_MODEL`.
 
 ## Fichiers produits (`data/exchange/`)
 

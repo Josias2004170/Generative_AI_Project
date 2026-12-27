@@ -43,6 +43,7 @@ data/hidden/*.json
 data/hidden/*.csv
 delivery/
 delivery_inas/
+data/llm_cache/
 *.csv
 *.parquet
 *.h5

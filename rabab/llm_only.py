@@ -4,13 +4,52 @@ Indépendant du fournisseur : `complete` est une fonction prompt -> texte. Aucun
 appel réseau n'est fait ici, et la stratégie n'est exécutée que si elle est fournie.
 """
 
+import hashlib
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 from contracts.interfaces import ASSETS, HORIZON, Decision, Observation
+
+
+CACHE = Path("data/llm_cache")
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "weights": {
+            "type": "object",
+            "properties": {a: {"type": "number"} for a in ASSETS},
+            "required": ASSETS,
+            "additionalProperties": False,
+        },
+        "justification": {"type": "string"},
+    },
+    "required": ["weights", "justification"],
+    "additionalProperties": False,
+}
+USAGE = {"appels": 0, "input_tokens": 0, "output_tokens": 0}  # hors cache
+
+
+def cached(request: dict, ask: Callable[[dict], dict]) -> str:
+    """Cache disque par requête exacte ; une réponse inexploitable n'est pas gardée."""
+    key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+    path = CACHE / f"{key}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))["response"]
+    answer = ask(request)
+    USAGE["appels"] += 1
+    for k in ("input_tokens", "output_tokens"):
+        USAGE[k] += answer.get(k, 0)
+    if answer["ok"]:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+    return answer["response"]
 
 
 def build_prompt(obs: Observation, h: int = HORIZON) -> str:
@@ -39,18 +78,45 @@ def parse_response(text: str) -> tuple[np.ndarray, str]:
     if set(raw) != set(ASSETS):
         raise ValueError("les dix actifs sont attendus")
     w = np.array([float(raw[a]) for a in ASSETS])
-    if not all(map(math.isfinite, w)) or (w < 0).any() or abs(w.sum() - 1) > 0.02:
+    if not all(map(math.isfinite, w)) or (w < 0).any() or w.sum() <= 0:
         raise ValueError("poids invalides")
-    return w / w.sum(), str(data.get("justification", ""))
+    why = str(data.get("justification", ""))
+    if abs(w.sum() - 1) > 0.02:  # erreur d'addition fréquente : corrigée mais tracée
+        why = f"[somme {w.sum():.2f} normalisée] {why}"
+    return w / w.sum(), why
 
 
 class LLMOnly:
-    def __init__(self, complete: Callable[[str], str]):
+    """Limitée à la validation (et à `max_scenarios`) : un appel LLM est lent."""
+
+    def __init__(self, complete: Callable[[str], str], max_scenarios: int | None = None):
         self.complete = complete
-        self.failures = 0
+        self.max_scenarios = max_scenarios
+        self.calls = self.failures = 0
+        self._ready = {}
+
+    def accepts(self, scenario, t: int) -> bool:
+        """Décide seulement si les rendements qui suivent sont en validation."""
+        in_scope = self.max_scenarios is None or scenario.id <= self.max_scenarios
+        return in_scope and scenario.splits[t + 1] == "validation"
+
+    def prefetch(self, market, dates, h: int = HORIZON) -> None:
+        """Lance les appels à l'avance, en parallèle si le client le permet."""
+        prompts = list(dict.fromkeys(
+            build_prompt(sc.observe(t), h) for sc in market for t in dates(sc) if self.accepts(sc, t)))
+        with ThreadPoolExecutor(getattr(self.complete, "workers", 1)) as pool:
+            futures = [pool.submit(self.complete, p) for p in prompts]
+            try:
+                self._ready = {p: f.result() for p, f in zip(prompts, futures)}
+            except BaseException:
+                pool.shutdown(cancel_futures=True)  # panne : inutile de facturer la suite
+                raise
 
     def __call__(self, obs, views, h, regime) -> Decision:
-        text = self.complete(build_prompt(obs, h))  # une panne d'API doit rester visible
+        self.calls += 1
+        prompt = build_prompt(obs, h)
+        # Une panne d'API n'est pas rattrapée : elle doit rester visible
+        text = self._ready[prompt] if prompt in self._ready else self.complete(prompt)
         try:
             weights, why = parse_response(text)
             return Decision(weights, False, why)

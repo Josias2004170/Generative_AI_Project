@@ -56,6 +56,9 @@ def run(market, benchmark, views, strategies, macro, h=HORIZON, cost_bps=10.0):
         for name, construct in strategies.items():
             held = np.zeros(len(ASSETS))
             for t, end in zip(steps, steps[1:] + [len(sc.dates) - 1]):
+                accepts = getattr(construct, "accepts", None)
+                if accepts and not accepts(sc, t):
+                    continue
                 obs, regime = obs_macro[t]
                 d = construct(obs, views[sc.id, t], h, regime)
                 w = check_decision(d)

@@ -22,7 +22,7 @@ def forecast_metrics(views: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
 
 
 def backtest_summary(daily: pd.DataFrame, reference="equal_weight", split="validation") -> pd.DataFrame:
-    """Moyennes sur les scénarios. t_stat : écart apparié à la référence, par scénario."""
+    """Moyennes sur les scénarios de chaque stratégie. t_stat : écart apparié à la référence, par scénario."""
     d = daily[daily["split"] == split].sort_values("date")
     stats = {}
     for (name, sid), g in d.groupby(["strategy", "scenario_id"]):
@@ -32,8 +32,9 @@ def backtest_summary(daily: pd.DataFrame, reference="equal_weight", split="valid
                             (wealth / np.maximum.accumulate(wealth) - 1).min())
     s = pd.DataFrame(stats, index=["rendement", "volatilite_an", "drawdown_max"]).T
     out = s.groupby(level=0).mean()
+    out.insert(0, "scenarios", s.groupby(level=0).size())
     ret = s["rendement"].unstack(0)
     diff = ret.sub(ret[reference], axis=0)
     out["ecart_reference"] = diff.mean()
-    out["t_stat"] = diff.mean() / (diff.std(ddof=1) / np.sqrt(len(diff))).replace(0, np.nan)
+    out["t_stat"] = diff.mean() / (diff.std(ddof=1) / np.sqrt(diff.count())).replace(0, np.nan)
     return out
