@@ -147,5 +147,26 @@ python -m djagbare.main
 - [ ] Étape 3 : Sauts de Merton
 - [ ] Étape 4 : Scénarios de stress
 - [ ] Étape 5 : Analyse réalisme (comparaison réel/synthétique)
-- [ ] Étape 6 : Agent macro HMM
+- [x] Étape 6 : Agent macro HMM (`delivery/regime_probabilities.csv`)
 - [ ] Étape 7 : Calibration directionnelle
+
+## HMM et calibration directionnelle
+
+Le HMM gaussien utilise les rendements agrégés des prix publics, ajuste ses
+paramètres uniquement sur les séances `calibration` et filtre les probabilités
+dans l'ordre chronologique. Il reprend la matrice de transition déclarée dans la
+configuration publique du simulateur :
+
+```bash
+python -m djagbare.hmm
+```
+
+Le calibrateur nécessite le fichier de prédictions produit par Rabab :
+
+```bash
+python -m djagbare.calibration
+```
+
+Il compare Platt et isotonic, écrit les prédictions calibrées et les scores
+Brier/log-loss de validation. Sans `delivery/predictions.csv`, la calibration
+ne peut pas produire de résultats réels.
