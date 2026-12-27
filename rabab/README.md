@@ -3,6 +3,7 @@
 ```bash
 pip install -r requirements.txt
 python -m djagbare.main && python -m djagbare.deliver_to_team   # données
+python -m djagbare.hmm                                           # régimes (HMM)
 python main.py                                                   # chaîne complète
 python -m pytest tests                                           # tests
 ```
@@ -15,7 +16,7 @@ python -m pytest tests                                           # tests
 | `ollama.py` | Client Ollama : modèle local et gratuit |
 | `backtest.py` | Rééquilibrage tous les 5 jours, poids appliqués à partir de t+1, coûts |
 | `evaluate.py` | AUC, Brier, couverture, résumé du backtest |
-| `doubles.py` | Remplaçants provisoires des modules de Djagbare et d'Inas |
+| `doubles.py` | Remplaçants provisoires des portefeuilles d'Inas |
 
 ## LLM seul
 
@@ -50,7 +51,8 @@ pas les appels. Autre modèle : variable
 Les points de branchement sont regroupés dans `pipeline()` de `main.py` ; signatures dans
 `contracts/interfaces.py`.
 
-- Djagbare : `macro(observation) -> {p_bull, p_bear, p_crisis}` et `calibrate(view) -> view`
+- Djagbare (branché) : HMM via `delivery/regime_probabilities.csv`, calibration Platt gelée
+  (`FrozenCalibrator`)
 - Inas : `construct(obs, views, h, regime) -> Decision(weights, veto, justification)`.
   `regime` a été ajouté à la signature du contrat pour permettre le veto en crise.
 

@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 
 from contracts.interfaces import ASSETS, Decision
-from rabab import doubles
 from rabab.backtest import check_decision, rebalance_dates, run
 
 
@@ -55,9 +54,9 @@ def test_poids_hors_contrat_refuses(w):
         check_decision(Decision(w))
 
 
-def test_chaine_complete(market):
+def test_chaine_complete(market, regimes):
     from main import pipeline
-    out = pipeline(market[:6])
+    out = pipeline(market[:6], regimes)
     w = out["weights_exchange"]
     np.testing.assert_allclose(w.groupby(["scenario_id", "date", "strategy"])["weight"].sum(), 1)
     assert "MASI" not in set(w["asset"])
@@ -65,7 +64,7 @@ def test_chaine_complete(market):
     assert "llm_seul" not in set(w["strategy"])
 
 
-def test_llm_limite_a_la_validation(market):
+def test_llm_limite_a_la_validation(market, regimes):
     import json
     from main import pipeline
     calls = []
@@ -74,7 +73,7 @@ def test_llm_limite_a_la_validation(market):
         calls.append(prompt)
         return json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": "x"})
 
-    out = pipeline(market[:6], fake, llm_scenarios=2)
+    out = pipeline(market[:6], regimes, fake, llm_scenarios=2)
     assert len(calls) == 2 * 16
     d = out["backtest_returns"]
     llm = d[d["strategy"] == "llm_seul"]
@@ -85,6 +84,14 @@ def test_llm_limite_a_la_validation(market):
     np.testing.assert_allclose(llm["gross_return"], ref["gross_return"], atol=1e-3)
 
 
-def test_macro_double(market):
-    p = doubles.macro_double(market[0].observe(50))
-    assert sum(p.values()) == pytest.approx(1) and min(p.values()) >= 0
+def test_hmm_branche_et_utile(market, regimes, results):
+    """Le HMM couvre chaque décision et reconnaît les régimes bien mieux que le hasard."""
+    from rabab.data import RegimeTable
+    macro = RegimeTable(regimes)
+    for t in rebalance_dates(market[0]):
+        assert sum(macro(market[0].observe(t)).values()) == pytest.approx(1)
+    truth = pd.concat([r.true_regimes for r in results])
+    truth["date"] = pd.to_datetime(truth["date"])
+    m = regimes.assign(date=pd.to_datetime(regimes["date"])).merge(truth, on=["scenario_id", "date"])
+    found = m[["p_bull", "p_bear", "p_crisis"]].idxmax(axis=1).str.removeprefix("p_")
+    assert (found == m["regime"]).mean() > 0.7

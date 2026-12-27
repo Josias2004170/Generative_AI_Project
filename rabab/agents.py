@@ -79,6 +79,22 @@ FEATURES = {
 }
 
 
+class Linear:
+    """w.x + b extrait d'un pipeline ajusté : bien plus rapide que scikit-learn par appel."""
+
+    def __init__(self, pipeline):
+        scaler, model = pipeline[0], pipeline[-1]
+        self.w = np.ravel(model.coef_) / scaler.scale_
+        self.b = float(np.ravel(model.intercept_)[0] - self.w @ scaler.mean_)
+
+    def __call__(self, X):
+        return X @ self.w + self.b
+
+
+def sigmoid(x):
+    return 1 / (1 + np.exp(-x))
+
+
 class Agent:
     """Agent prédictif : fit() sur la calibration, puis paramètres gelés."""
 
@@ -91,7 +107,7 @@ class Agent:
         z = y / vol
         direction = make_pipeline(StandardScaler(), LogisticRegression(C=0.1)).fit(X, y > 0)
         size = make_pipeline(StandardScaler(), Ridge(alpha=100.0)).fit(X, z)
-        return direction, size
+        return Linear(direction), Linear(size)
 
     def fit(self, X, y, vol, groups):
         """Renvoie les prévisions hors échantillon (validation croisée par scénario).
@@ -105,8 +121,8 @@ class Agent:
             models = self._models(X[tr], y[tr], vol[tr])
             self.fold_models_.append(models)
             self.fold_of_.update(dict.fromkeys(np.unique(groups[te]).tolist(), k))
-            p_oof[te] = models[0].predict_proba(X[te])[:, 1]
-            z_oof[te] = models[1].predict(X[te])
+            p_oof[te] = sigmoid(models[0](X[te]))
+            z_oof[te] = models[1](X[te])
         self.model_ = self._models(X, y, vol)
         residual = y / vol - z_oof
         self.scale_ = float(residual.std())
@@ -121,8 +137,8 @@ class Agent:
         if obs.split == "calibration" and obs.scenario_id in self.fold_of_:
             models = self.fold_models_[self.fold_of_[obs.scenario_id]]
         X, vol = self.features(obs), horizon_volatility(obs)
-        p = models[0].predict_proba(X)[:, 1]
-        q = models[1].predict(X) * vol
+        p = sigmoid(models[0](X))
+        q = models[1](X) * vol
         half = self.half_width_ * vol
         return [View(obs.scenario_id, obs.split, obs.date, a, self.name, HORIZON,
                      float(p[i]), float(q[i]), float(self.scale_ * vol[i]),

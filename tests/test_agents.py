@@ -5,10 +5,10 @@ import pandas as pd
 import pytest
 
 from contracts.interfaces import ASSETS
+from djagbare.calibration import FrozenCalibrator, _predict_calibrated
 from rabab.agents import fit_agents, headline_score
 from rabab.backtest import direction_labels, make_views, rebalance_dates, views_frame
-from rabab.data import load_market, validate
-from rabab.doubles import PlattDouble
+from rabab.data import load_market, price_table, validate
 from rabab.llm_only import LLMOnly, build_prompt, parse_response
 
 
@@ -48,7 +48,7 @@ def test_apprentissage_ignore_la_validation(folder, agents, tmp_path):
     pd.read_csv(folder / "news.csv").to_csv(tmp_path / "news.csv", index=False)
     other = fit_agents(load_market(tmp_path), rebalance_dates)
     for name in agents:
-        np.testing.assert_array_equal(agents[name].model_[1][-1].coef_, other[name].model_[1][-1].coef_)
+        np.testing.assert_array_equal(agents[name].model_[1].w, other[name].model_[1].w)
         assert agents[name].half_width_ == other[name].half_width_
 
 
@@ -61,13 +61,26 @@ def test_etiquettes_purgees(market):
 
 def test_vues_et_calibration(market, agents):
     raw = make_views(market, agents)
-    df, labels = views_frame(raw), direction_labels(market)
+    df = views_frame(raw)
     assert df["p_up"].between(0, 1).all() and (df["sigma"] > 0).all()
     assert ((df["q_low"] < df["q"]) & (df["q"] < df["q_high"])).all()
-    flipped = labels.copy()
-    val = flipped["split"] == "validation"
-    flipped.loc[val, "direction"] = "up"
-    assert PlattDouble().fit(df, labels).coef_ == PlattDouble().fit(df, flipped).coef_
+
+    # La calibration est gelée : changer les prix de validation ne la modifie pas
+    prices = price_table(market)
+    changed = prices.copy()
+    val = changed["split"] == "validation"
+    changed.loc[val, "price"] *= np.random.default_rng(0).uniform(0.5, 2, val.sum())
+    view = raw[market[0].id, 200][0]
+    a = FrozenCalibrator().fit(df, prices)(view)
+    b = FrozenCalibrator().fit(df, changed)(view)
+    assert a == b and 0 < a.p_up_cal < 1 and a.confidence >= 0.5
+
+    # Les formules directes donnent les valeurs de scikit-learn
+    for method in ("platt", "isotonic"):
+        frozen = FrozenCalibrator(method).fit(df, prices)
+        for v in raw[market[0].id, 200]:
+            expected = _predict_calibrated(method, frozen.models[v.agent], np.array([v.p_up]))[0]
+            assert frozen(v).p_up_cal == pytest.approx(expected, abs=1e-6)
 
 
 def test_colonne_de_verite_refusee(folder):

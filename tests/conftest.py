@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from djagbare.config import SimulationConfig
 from djagbare.fundamentals import generate_fundamentals_csv
+from djagbare.hmm import infer_regime_probabilities
 from djagbare.news import generate_news_csv
 from djagbare.simulation import MultivariateGBM, generate_prices_csv
 
@@ -29,3 +30,9 @@ def folder(results, tmp_path_factory):
 def market(folder):
     from rabab.data import load_market
     return load_market(folder)
+
+
+@pytest.fixture(scope="session")
+def regimes(folder):
+    import pandas as pd
+    return infer_regime_probabilities(pd.read_csv(folder / "prices.csv"))

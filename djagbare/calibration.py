@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +222,40 @@ def calibrate_predictions(
     ).reset_index(drop=True)
     calibrated["date"] = calibrated["date"].dt.strftime("%Y-%m-%d")
     return calibrated, reports
+
+
+class FrozenCalibrator:
+    """Contract function calibrate(view): fitted once on calibration, then frozen."""
+
+    def __init__(self, method: str = "platt"):
+        if method not in SUPPORTED_METHODS:
+            raise ValueError(f"Unsupported calibration method: {method}")
+        self.method = method
+        self.models: dict[str, Any] = {}
+
+    def fit(
+        self, predictions: pd.DataFrame, prices: pd.DataFrame, horizon: int = 5
+    ) -> "FrozenCalibrator":
+        labeled = _attach_direction_labels(predictions, prices, horizon)
+        labeled = labeled[labeled["split"].eq("calibration")]
+        self.models = {
+            str(agent): _fit_calibrator(
+                self.method, group["p_up"].to_numpy(dtype=float), group["label"].to_numpy()
+            )
+            for agent, group in labeled.groupby("agent")
+        }
+        return self
+
+    def __call__(self, view):
+        # Closed forms of the fitted models: one scikit-learn call per view is too slow
+        model = self.models[view.agent]
+        if self.method == "platt":
+            x = min(max(view.p_up, EPSILON), 1 - EPSILON)
+            score = model.coef_[0, 0] * math.log(x / (1 - x)) + model.intercept_[0]
+            p = 1 / (1 + math.exp(-score))
+        else:
+            p = float(np.interp(view.p_up, model.X_thresholds_, model.y_thresholds_))
+        return replace(view, p_up_cal=p, confidence=max(p, 1 - p))
 
 
 def run_calibration(

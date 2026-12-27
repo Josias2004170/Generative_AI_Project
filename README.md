@@ -151,7 +151,7 @@ python -m djagbare.deliver_to_team
 - [ ] Étape 4 : Scénarios de stress
 - [ ] Étape 5 : Analyse réalisme (comparaison réel/synthétique)
 - [x] Étape 6 : HMM macro et `delivery/regime_probabilities.csv`
-- [ ] Étape 7 : Calibration directionnelle (en attente de `delivery/predictions.csv`)
+- [x] Étape 7 : Calibration directionnelle
 
 ### HMM et calibration directionnelle
 
@@ -168,11 +168,12 @@ les probabilités sont filtrées, pas lissées avec les dates futures.
 Les émissions sont estimées sur `calibration`; la matrice de transition et la
 probabilité initiale uniforme reprennent la configuration publique du simulateur.
 
-Quand Rabab aura fourni `delivery/predictions.csv` (`scenario_id`, `date`,
-`asset`, `agent`, `p_up`, `split`), lancer la calibration :
+`main.py` de Rabab applique la calibration directement. Pour comparer Platt et isotonic,
+à partir de `data/exchange/predictions.csv` (`scenario_id`, `date`,
+`asset`, `agent`, `p_up`, `split`) :
 
 ```bash
-python -m djagbare.calibration
+python -m djagbare.calibration --predictions data/exchange/predictions.csv
 ```
 
 Les paramètres Platt et isotonic sont ajustés sur le split `calibration`.

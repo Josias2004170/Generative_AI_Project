@@ -9,24 +9,29 @@ import argparse
 import importlib
 from pathlib import Path
 
+import pandas as pd
+
 from contracts.interfaces import BENCHMARK
+from djagbare.calibration import FrozenCalibrator
 from rabab import doubles
 from rabab.agents import fit_agents
 from rabab.backtest import direction_labels, make_views, rebalance_dates, run, views_frame
-from rabab.data import load_market
+from rabab.data import RegimeTable, load_market, price_table
 from rabab.evaluate import backtest_summary, forecast_metrics
 from rabab.llm_only import USAGE, LLMOnly
 
 
-def pipeline(market, llm=None, cost_bps=10.0, llm_scenarios=None):
+def pipeline(market, regimes, llm=None, cost_bps=10.0, llm_scenarios=None):
     agents = fit_agents(market, rebalance_dates)
     raw = make_views(market, agents)
     labels = direction_labels(market)
     predictions = views_frame(raw)[["scenario_id", "split", "date", "asset", "agent", "p_up"]]
 
-    # --- Points d'intégration : remplacer les doubles par les modules réels ---
-    calibrate = doubles.PlattDouble().fit(predictions, labels)   # Djagbare
-    macro = doubles.macro_double                                 # Djagbare (HMM)
+    # Modules de Djagbare
+    calibrate = FrozenCalibrator("platt").fit(predictions, price_table(market))
+    macro = RegimeTable(regimes)
+
+    # --- Point d'intégration restant : remplacer les doubles par les modules d'Inas ---
     strategies = {
         "equal_weight": doubles.equal_weight,
         "classique_double": doubles.inverse_volatility,          # Inas
@@ -56,14 +61,18 @@ def main():
         module, name = args.llm.split(":")
         llm = getattr(importlib.import_module(module), name)
 
-    tables = pipeline(load_market(args.data, args.scenarios), llm, args.cost_bps, args.llm_scenarios)
+    regime_file = Path(args.data) / "regime_probabilities.csv"
+    if not regime_file.exists():
+        ap.error(f"{regime_file} absent : lancez d'abord python -m djagbare.hmm")
+
+    tables = pipeline(load_market(args.data, args.scenarios), pd.read_csv(regime_file), llm, args.cost_bps, args.llm_scenarios)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for name, df in tables.items():
         df.to_csv(out / f"{name}.csv", index=False, encoding="utf-8")
 
     print(forecast_metrics(tables["views_exchange"], tables["direction_labels"]).round(3).to_string())
-    print("\nBacktest, validation, net de coûts (doubles de test, pas les modèles d'Inas)")
+    print("\nBacktest, validation, net de coûts (portefeuilles provisoires, pas ceux d'Inas)")
     print(backtest_summary(tables["backtest_returns"]).round(4).to_string())
     d = tables["decisions_exchange"]
     d = d[d["strategy"] == "llm_seul"]

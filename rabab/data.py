@@ -75,6 +75,33 @@ class Scenario:
         return p[t + h] / p[t] - 1
 
 
+def price_table(market) -> pd.DataFrame:
+    """Prix au format long de prices.csv, pour les modules de Djagbare."""
+    parts = []
+    for sc in market:
+        wide = sc.prices.assign(**{BENCHMARK: sc.benchmark})
+        long = wide.rename_axis(columns="asset").stack().rename("price").reset_index()
+        long["split"] = long["date"].map(dict(zip(sc.dates, sc.splits)))
+        parts.append(long.assign(scenario_id=sc.id))
+    return pd.concat(parts, ignore_index=True)
+
+
+class RegimeTable:
+    """macro(observation) : probabilités filtrées du HMM, lues à la date observée."""
+
+    def __init__(self, table: pd.DataFrame):
+        p = table[["p_bull", "p_bear", "p_crisis"]]
+        if not p.ge(0).all().all() or not np.allclose(p.sum(axis=1), 1):
+            raise ValueError("regime_probabilities : probabilités invalides")
+        if table.duplicated(["scenario_id", "date"]).any():
+            raise ValueError("regime_probabilities : doublons")
+        keys = zip(table["scenario_id"], pd.to_datetime(table["date"]).dt.date)
+        self._rows = dict(zip(keys, p.to_dict("records")))
+
+    def __call__(self, obs: Observation) -> dict[str, float]:
+        return self._rows[obs.scenario_id, obs.date]
+
+
 def load_market(folder, n_scenarios: int | None = None) -> list[Scenario]:
     folder = Path(folder)
     tables = {}

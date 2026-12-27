@@ -1,49 +1,12 @@
-"""Doubles de test : remplacent les modules de Djagbare et d'Inas en attendant.
+"""Doubles de test : remplacent le module d'Inas en attendant.
 
 Ils respectent les interfaces du contrat mais ne sont PAS les modèles définitifs :
 aucune conclusion financière ne doit reposer sur eux.
 """
 
-from dataclasses import replace
-
 import numpy as np
-from sklearn.linear_model import LogisticRegression
 
 from contracts.interfaces import ASSETS, Decision
-
-
-def macro_double(obs) -> dict[str, float]:
-    """En attendant le HMM : règle causale sur la volatilité et la tendance du MASI."""
-    r = np.diff(np.log(obs.benchmark.to_numpy()[-21:]))
-    vol, trend = r.std(), r.mean()
-    score = np.array([trend / 0.002, -trend / 0.002, (vol - 0.017) / 0.004])
-    p = np.exp(np.clip(score, -5, 5))
-    p /= p.sum()
-    return dict(zip(("p_bull", "p_bear", "p_crisis"), p.tolist()))
-
-
-class PlattDouble:
-    """En attendant la calibration de Djagbare : Platt par agent, puis gelé."""
-
-    @staticmethod
-    def _logit(p):
-        p = np.clip(np.asarray(p, dtype=float), 1e-6, 1 - 1e-6)
-        return np.log(p / (1 - p)).reshape(-1, 1)
-
-    def fit(self, predictions, labels):
-        """Ne garde que le split calibration ; labels déjà purgés."""
-        df = predictions[predictions["split"] == "calibration"].merge(
-            labels, on=["scenario_id", "date", "asset", "split"], validate="many_to_one")
-        self.coef_ = {}
-        for agent, g in df.groupby("agent"):
-            m = LogisticRegression(C=1e6).fit(self._logit(g["p_up"]), g["direction"] == "up")
-            self.coef_[agent] = float(m.coef_[0, 0]), float(m.intercept_[0])
-        return self
-
-    def __call__(self, view):
-        a, b = self.coef_[view.agent]
-        p = float(1 / (1 + np.exp(-(a * self._logit(view.p_up)[0, 0] + b))))
-        return replace(view, p_up_cal=p, confidence=max(p, 1 - p))
 
 
 def equal_weight(obs, views, h, regime) -> Decision:
