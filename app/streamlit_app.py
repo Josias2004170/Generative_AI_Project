@@ -19,13 +19,16 @@ BLUE, ORANGE, AQUA, YELLOW, MAGENTA, GREEN, VIOLET, RED = (
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
 GREY, INK = "#8a8a8a", "#191919"
 STRATEGIES = {
-    "agents_double": ("Agents (provisoire)", BLUE),
+    "BL calibré": ("Black-Litterman calibré", BLUE),
     "llm_seul": ("LLM seul", ORANGE),
-    "classique_double": ("Classique (provisoire)", AQUA),
+    "Markowitz": ("Markowitz", AQUA),
     "equal_weight": ("Équipondéré", YELLOW),
+    "BL brut": ("Black-Litterman brut", MAGENTA),
+    "Risk Parity": ("Risk Parity", GREEN),
     "MASI": ("MASI", GREY),
 }
-SPARE = [MAGENTA, GREEN, VIOLET, RED]
+SPARE = [VIOLET, RED]
+BLOCKED = "VALIDATION_HUMAINE"  # double veto : aucun ordre passé
 AGENTS = {"technical": "Technique", "fundamental": "Fondamental", "sentiment": "Sentiment"}
 REGIMES = {"p_bull": ("Haussier", AQUA), "p_bear": ("Baissier", YELLOW), "p_crisis": ("Crise", MAGENTA)}
 
@@ -35,7 +38,7 @@ def pct(x, digits=1, sign=True):
 
 
 def strategy_style(names):
-    """Libellés et couleurs ; une stratégie nouvelle (Inas) reçoit une couleur libre."""
+    """Libellés et couleurs ; une stratégie nouvelle reçoit une couleur libre."""
     unknown = sorted(set(names) - set(STRATEGIES))
     style = STRATEGIES | {n: (n, SPARE[i % len(SPARE)]) for i, n in enumerate(unknown)}
     return {n: style[n] for n in style if n in set(names)}
@@ -65,12 +68,6 @@ def line_chart(df, style, y_title):
         + [alt.Tooltip(f"{n}:Q", format=".1f") for n in names]).add_params(hover)
     points = lines.mark_circle(size=60).encode(opacity=alt.condition(hover, alt.value(1), alt.value(0)))
     return lines + points + rule
-
-
-def provisional_note(names):
-    if any(n.endswith("_double") for n in names):
-        st.info("Les portefeuilles « provisoire » remplacent ceux d'Inas en attendant son module. "
-                "Leurs résultats ne sont pas ceux du projet.", icon=":material/construction:")
 
 
 # ------------------------------------------------------------------ pages
@@ -202,17 +199,19 @@ def page_portfolio():
     st.caption(f"Scénario {scenario} · décision du {day:%d/%m/%Y}")
     w, d = decisions_of("weights_exchange"), decisions_of("decisions_exchange")
     style = strategy_style(w["strategy"].astype(str))
-    provisional_note(style)
     name = st.selectbox("Stratégie", list(style), format_func=lambda n: style[n][0])
     row = d[d["strategy"] == name].iloc[0]
     with st.container(horizontal=True):
         st.metric("Rotation", pct(row["turnover"], 0, False), border=True, help="Achats + ventes, en part du portefeuille.")
         st.metric("Coût (10 points de base)", pct(row["turnover"] * 0.001, 2, False), border=True)
-        st.metric("Contrôle du risque", "Veto" if row["veto"] else "Accepté", border=True)
+        st.metric("Contrôle du risque", "Aucun ordre" if row["justification"].startswith(BLOCKED)
+                  else "Repli prudent" if row["veto"] else "Accepté", border=True,
+                  help="Repli prudent : portefeuille de variance minimale. Aucun ordre : ce repli est refusé aussi, "
+                       "les positions sont conservées.")
     st.markdown(f"**Justification :** {row['justification']}")
     with st.container(border=True):
         st.subheader("Poids par actif")
-        base = alt.Chart(w[w["strategy"] == name].astype({"asset": str})).encode(
+        base = alt.Chart(w[w["strategy"] == name].astype({"asset": str}).replace({"asset": {"CASH": "Liquidités"}})).encode(
             x=alt.X("asset:N", title=None, axis=alt.Axis(labelAngle=0)),
             y=alt.Y("weight:Q", title="Poids", axis=alt.Axis(format=".0%")),
             tooltip=[alt.Tooltip("asset:N", title="Actif"), alt.Tooltip("weight:Q", title="Poids", format=".1%")])
@@ -236,7 +235,6 @@ def wealth(strategies=None):
 def page_results():
     st.title("Résultats sur la validation")
     s = data.summary().copy()
-    provisional_note(s.index)
     style = strategy_style(s.index)
     s = s.loc[list(style)]
     with st.container(border=True):
@@ -252,11 +250,15 @@ def page_results():
                      alt.Tooltip("scenarios:Q", title="Scénarios")])
         zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=GREY).encode(x="x:Q")
         show(base.mark_bar(size=20, cornerRadius=4, color=BLUE) + zero, 200)
+        d = data.exchange("decisions_exchange")
+        d = d[d["split"].astype(str) == "validation"]
+        blocked = d["justification"].str.startswith(BLOCKED).groupby(d["strategy"].astype(str)).mean()
         table = pd.DataFrame({
             "Stratégie": [style[c][0] for c in s.index], "Scénarios": s["scenarios"].astype(int),
             "Rendement": s["rendement"].map(pct), "Écart": s["ecart_reference"].map(lambda x: pct(x, 2)),
             "Volatilité annuelle": s["volatilite_an"].map(lambda x: pct(x, 1, False)),
-            "Perte maximale": s["drawdown_max"].map(pct)})
+            "Perte maximale": s["drawdown_max"].map(pct),
+            "Décisions sans ordre": [pct(blocked.get(c, 0), 0, False) for c in s.index]})
         st.dataframe(table, hide_index=True, width="stretch")
         if len(few):
             st.warning("Trop peu de scénarios pour conclure : " + ", ".join(
@@ -264,8 +266,9 @@ def page_results():
                 + ". Absent du graphique, et son rendement moyen ne se compare pas aux autres.", icon=":material/warning:")
     with st.container(border=True):
         st.subheader(f"Valeur du portefeuille, scénario {scenario}")
-        df, line_style = wealth()
+        df, line_style = wealth([c for c in s.index if c != "BL brut"])
         show(line_chart(df, line_style, "Base 100"), 360)
+        st.caption("Black-Litterman brut n'est pas tracé : sa courbe se confond avec la version calibrée.")
     with st.container(border=True):
         st.subheader("Qualité des prévisions")
         f = data.forecasts()
@@ -299,7 +302,7 @@ def page_llm():
         st.metric("Rotation moyenne", pct(d["turnover"].mean(), 0, False), border=True)
     with st.container(border=True):
         st.subheader("Face aux autres stratégies")
-        df, style = wealth(["llm_seul", "agents_double", "equal_weight"])
+        df, style = wealth(["llm_seul", "BL calibré", "equal_weight"])
         show(line_chart(df, style, "Base 100"))
     with st.container(border=True):
         st.subheader("Décisions et justifications")

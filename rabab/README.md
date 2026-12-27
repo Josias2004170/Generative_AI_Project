@@ -4,7 +4,7 @@
 pip install -r requirements.txt
 python -m djagbare.main && python -m djagbare.deliver_to_team   # données
 python -m djagbare.hmm                                           # régimes (HMM)
-python main.py                                                   # chaîne complète
+python main.py --jobs 3                                          # chaîne complète
 python -m pytest tests                                           # tests
 ```
 
@@ -16,7 +16,7 @@ python -m pytest tests                                           # tests
 | `ollama.py` | Client Ollama : modèle local et gratuit |
 | `backtest.py` | Rééquilibrage tous les 5 jours, poids appliqués à partir de t+1, coûts |
 | `evaluate.py` | AUC, Brier, couverture, résumé du backtest |
-| `doubles.py` | Remplaçants provisoires des portefeuilles d'Inas |
+| `doubles.py` | Portefeuille équipondéré, référence commune |
 
 ## LLM seul
 
@@ -63,7 +63,9 @@ Les points de branchement sont regroupés dans `pipeline()` de `main.py` ; signa
 
 - Djagbare (branché) : HMM via `delivery/regime_probabilities.csv`, calibration Platt gelée
   (`FrozenCalibrator`)
-- Inas : `construct(obs, views, h, regime) -> Decision(weights, veto, justification)`.
+- Inas (branché) : portefeuilles et double veto du dossier `inas/`, exécutés par `inas/moteur.py`.
+  Signature : `construct(obs, views, h, regime) -> Decision(weights, veto, justification)`.
   `regime` a été ajouté à la signature du contrat pour permettre le veto en crise.
 
-Les stratégies suffixées `_double` ne sont pas des résultats du projet.
+Après un double veto, aucun ordre n'est passé : les positions sont conservées, ou le capital reste
+en liquidités (ligne `CASH` de `weights_exchange.csv`). Cette règle reste à valider en équipe.

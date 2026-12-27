@@ -56,12 +56,22 @@ def test_poids_hors_contrat_refuses(w):
 
 def test_chaine_complete(market, regimes):
     from main import pipeline
-    out = pipeline(market[:6], regimes)
+    out = pipeline(market[:6], regimes, jobs=3)
     w = out["weights_exchange"]
     np.testing.assert_allclose(w.groupby(["scenario_id", "date", "strategy"])["weight"].sum(), 1)
     assert "MASI" not in set(w["asset"])
     assert not out["views_exchange"].isna().any().any()
-    assert "llm_seul" not in set(w["strategy"])
+    assert set(w["strategy"]) == {"equal_weight", "Markowitz", "Risk Parity", "BL brut", "BL calibré"}
+    assert w["weight"].ge(-1e-9).all() and w.loc[w["asset"] != "CASH", "weight"].lt(1).all()
+
+
+def test_parallele_identique(market, regimes):
+    from main import pipeline
+    from inas.replay import strategies
+    few = {k: strategies[k] for k in ("equal_weight",)}
+    a, b = (pipeline(market[:6], regimes, portfolios=few, jobs=j) for j in (1, 2))
+    for name in a:
+        pd.testing.assert_frame_equal(a[name], b[name])
 
 
 def test_llm_limite_a_la_validation(market, regimes):
@@ -73,7 +83,8 @@ def test_llm_limite_a_la_validation(market, regimes):
         calls.append(prompt)
         return json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": "x"})
 
-    out = pipeline(market[:6], regimes, fake, llm_scenarios=2)
+    from rabab.doubles import equal_weight
+    out = pipeline(market[:6], regimes, fake, llm_scenarios=2, portfolios={"equal_weight": equal_weight})
     assert len(calls) == 2 * 16
     d = out["backtest_returns"]
     llm = d[d["strategy"] == "llm_seul"]
