@@ -149,8 +149,11 @@ class GaussianRegimeHMM:
         self.feature_scale[self.feature_scale < 1e-8] = 1.0
         standardized = [(seq - self.feature_center) / self.feature_scale for seq in sequences]
 
+        # Regimes differ mainly by volatility: rank by it (features 1 and 2), since
+        # daily mean returns are too noisy and split crises into up and down days.
         n_states = 3
-        ordered_indices = np.argsort(raw[:, 0], kind="stable")
+        flat = np.concatenate(standardized, axis=0)
+        ordered_indices = np.argsort(-flat[:, 1:].sum(axis=1), kind="stable")
         labels = np.empty(len(raw), dtype=int)
         for state, chunk in enumerate(np.array_split(ordered_indices, n_states)):
             labels[chunk] = state
@@ -158,7 +161,6 @@ class GaussianRegimeHMM:
         means = np.zeros((n_states, raw.shape[1]))
         covariances = np.zeros((n_states, raw.shape[1], raw.shape[1]))
         offsets = np.cumsum([0] + [len(seq) for seq in standardized])
-        flat = np.concatenate(standardized, axis=0)
         for state in range(n_states):
             members = flat[labels == state]
             means[state] = members.mean(axis=0)
@@ -166,7 +168,7 @@ class GaussianRegimeHMM:
                 np.cov(members, rowvar=False)
             )
 
-        config_order = [2, 1, 0]  # Internal states are ordered by increasing market return.
+        config_order = [2, 1, 0]  # Internal states: crisis, bear, bull (decreasing volatility).
         transition_prior = np.asarray(regime_config.transition_matrix, dtype=float)[
             np.ix_(config_order, config_order)
         ]
@@ -205,7 +207,7 @@ class GaussianRegimeHMM:
                 break
             previous_likelihood = total_likelihood
 
-        order = np.argsort(means[:, 0], kind="stable")
+        order = np.argsort(-means[:, 1:].sum(axis=1), kind="stable")
         self.means = means[order]
         self.covariances = covariances[order]
         self.transition = transition[np.ix_(order, order)]
