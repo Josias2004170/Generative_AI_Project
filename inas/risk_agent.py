@@ -67,11 +67,12 @@ def forecast_garch_var(returns, horizon=5, alpha=0.95, n_sim=10000, rng=None):
     return {"VaR": var, "CVaR": cvar, "Persistance": a + b, "Nu": nu}
 
 
-# Seuils provisoires à 5 séances
+# Seuils définitifs à 5 séances (règle C) : seuils initiaux (5 %, 7,5 %, 4 %) x 1,25,
+# choisis sur la calibration seulement, avant la validation.
 risk_limits_bl = {
-    "max_var": 0.05,
-    "max_cvar": 0.075,
-    "max_volatility": 0.04,
+    "max_var": 0.0625,
+    "max_cvar": 0.09375,
+    "max_volatility": 0.05,
     "max_weight": 0.30,
     "min_weight": 0.0,
 }

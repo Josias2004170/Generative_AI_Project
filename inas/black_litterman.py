@@ -4,7 +4,8 @@ from .portfolio_optimizer import markowitz_syn
 from .risk_agent import risk_limits_bl, risk_veto_bl, forecast_garch_var
 
 WINDOW = 60
-TAU_BL = 0.05
+# Fixés sur la calibration (100 scénarios, meilleur Sharpe net moyen, tau <= 1), avant la validation.
+TAU_BL = 1.0
 
 DELTA_BL = 2.5
 
@@ -90,7 +91,7 @@ def build_bl_matrices(views_df, assets):
     return P, Q, Omega
 
 
-def black_litterman_posterior(pi, cov, P, Q, Omega, tau=0.05):
+def black_litterman_posterior(pi, cov, P, Q, Omega, tau=TAU_BL):
 
     if tau <= 0:
         raise ValueError("Tau doit être positif")

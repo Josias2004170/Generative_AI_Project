@@ -7,6 +7,8 @@ from scipy.stats import norm
 from contracts.interfaces import ASSETS, Decision
 from .portfolio_optimizer import gmv_syn, markowitz_syn, risk_parity_syn
 from .black_litterman import (
+    DELTA_BL,
+    TAU_BL,
     compute_equilibrium_returns,
     build_bl_matrices,
     black_litterman_posterior,
@@ -24,7 +26,7 @@ def _risk(w, r, cov, mu):
     if len(r) >= 60:
         try:
             forecast = forecast_garch_var(
-                r @ w, 5, 0.95, 10000, np.random.default_rng(42)
+                r @ w, 5, 0.95, 50000, np.random.default_rng(42)
             )
             if not np.isfinite([forecast["VaR"], forecast["CVaR"]]).all():
                 forecast = None
@@ -45,7 +47,7 @@ def _risk(w, r, cov, mu):
     )
 
 
-def _build(obs, views, h, regime, model, tau=0.05, delta=2.5):
+def _build(obs, views, h, regime, model, tau=TAU_BL, delta=DELTA_BL):
     p = obs.prices.loc[:, ASSETS]
     if (
         h != 5
