@@ -31,6 +31,16 @@ sur les mêmes scénarios. Les réponses sont gardées dans `data/llm_cache/` : 
 pas les appels. Autre modèle : variable
 `OLLAMA_MODEL`.
 
+## Interface de démonstration
+
+```bash
+pip install -r app/requirements.txt
+streamlit run app/streamlit_app.py   # depuis la racine, après main.py
+```
+
+Elle lit seulement les CSV de `delivery/` et `data/exchange/`. Une nouvelle stratégie y apparaît
+dès que `main.py` est relancé.
+
 ## Fichiers produits (`data/exchange/`)
 
 - Vers Djagbare : `predictions.csv` (probabilités brutes) et `direction_labels.csv`
