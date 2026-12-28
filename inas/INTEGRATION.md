@@ -1,38 +1,46 @@
-# Inas · essai d’intégration pour Rabab
+# Intégration des constructeurs et de l’agent de risque
 
-Base testée : branche rabab-agents-backtest, archive code_inas.zip (dc6334c). Copier le dossier inas à la racine du dépôt dans une branche de travail. Conserver les dossiers contracts et rabab d’origine. Les données sont fournies séparément. Utiliser Python 3.11 ou 3.12.
+La configuration finale de la règle C est consignée dans le [README du module](README.md#configuration-finale-de-validation). Le projet intègre les constructeurs dans le backtesting commun. La vérification des résultats existants ne nécessite aucune modification de `main.py` ni aucune régénération des données.
 
-## Rejouer les vues déjà calculées
+## Interface
 
-Décompresser livraison_inas.zip dans un dossier séparé, par exemple livraison_inas. À la racine du dépôt, lancer
+Les fonctions de `inas.constructeurs` reçoivent les arguments `obs, views, h, regime`.
+
+| Fonction | Stratégie |
+|---|---|
+| `construct_classical` | Markowitz |
+| `construct_parity` | Risk Parity |
+| `construct_raw` | Black-Litterman avec probabilités brutes |
+| `construct_bl` | Black-Litterman avec probabilités calibrées |
+
+L’horizon est de cinq séances. Pour Black-Litterman, les 30 vues couvrent dix actifs et trois agents à la même date de décision. Les deux variantes utilisent τ = 1 et δ = 2,5. Les probabilités HMM contextualisent la décision sans modifier les seuils.
+
+## Contrôle du risque et règle C
+
+Les limites sur cinq séances sont de 6,25 % pour la VaR à 95 %, 9,375 % pour la CVaR à 95 % et 5 % pour la volatilité. Les prévisions GARCH Student-t utilisent 50 000 simulations Monte-Carlo. Le moteur recourt à une approximation normale lorsque l’historique compte moins de 60 rendements ou que l’estimation GARCH échoue.
+
+| Situation | Traitement |
+|---|---|
+| Allocation initiale conforme | Exécution des poids proposés, avec `veto=False`. |
+| Veto initial et GMV conforme | Exécution du GMV, avec `veto=True` pour tracer le refus initial. |
+| Double veto | Aucun ordre. Le journal indique `VALIDATION_HUMAINE` et la rotation est nulle. |
+
+Les allocations exécutables renvoient un objet `contracts.interfaces.Decision` avec dix poids dont la somme vaut 1. En cas de double veto, le moteur intercepte `DoubleVeto` et conserve les positions après dérive. Avant tout investissement, le capital reste en liquidités à rendement nul. Le journal signale la demande de revue humaine sans présumer d’une approbation. Les positions conservées peuvent encore dépasser les limites.
+
+## Calendrier et coûts
+
+Les 16 dernières décisions par scénario agissent sur les 76 séances de validation. La première est prise le 6 septembre 2027, à la clôture de la calibration, pour application le 7 septembre. Pour les décisions et la rotation, retenir ces 16 dates par scénario et stratégie. Pour les rendements, utiliser les séances marquées `validation`.
+
+La rotation est la somme des écarts absolus entre poids cibles et poids après dérive. Le coût de 10 points de base par unité de rotation est imputé à la première séance suivant la décision. Pour les tests de couverture de la VaR à cinq séances, exclure les horizons incomplets ou qui traversent la séparation entre calibration et validation.
+
+Le LLM seul est évalué sur 20 scénarios communs. Il démarre en liquidités, paie le coût initial et ne passe ni par le veto ni par le plafond de 30 % des constructeurs Inas.
+
+## Rejeu technique facultatif
+
+Pour contrôler les constructeurs avec les vues existantes, utiliser la livraison déjà extraite hors du dépôt. Depuis la racine, indiquer le répertoire contenant `delivery/` et `data/exchange/views_exchange.csv`, puis choisir un dossier de sortie neuf.
 
 ```bash
-python -m pip install -r requirements.txt -r inas/requirements.txt
-python -m inas.replay livraison_inas --scenarios 1 --out essai_1
+python -m inas.replay ../livraison_inas --scenarios 1 --out essai_1
 ```
 
-Choisir un dossier de sortie neuf. Le script produit daily.csv, decisions.csv et positions.csv. Il utilise uniquement delivery et data/exchange/views_exchange.csv. Il ne relance ni la calibration de Rabab ni un LLM et ne lit pas l’oracle.
-
-## Intégration dans main.py après accord sur le double veto
-
-Dans une copie de travail, remplacer le bloc strategies de pipeline par
-
-```python
-from inas.replay import strategies as inas_strategies
-strategies = inas_strategies.copy()
-```
-
-Remplacer uniquement l’appel de run dans pipeline par
-
-```python
-from inas.moteur import run as run_inas
-daily, weights, decisions = run_inas(market, BENCHMARK, views, strategies, macro, cost_bps=cost_bps)
-```
-
-Conserver le bloc llm_seul si souhaité. Les constructeurs inas.constructeurs.construct_classical (Markowitz), construct_bl (calibré), construct_raw et construct_parity prennent obs, views, h, regime. Les décisions acceptées et le repli GMV validé utilisent contracts.interfaces.Decision avec 10 poids de somme 1. Le drapeau veto indique le rejet de la proposition initiale. Le HMM est signalé dans la justification uniquement. Les seuils à cinq séances et les hyperparamètres restent provisoires.
-
-## Double veto et limites
-
-Ne pas brancher les constructeurs seuls dans le run d’origine. DoubleVeto est intercepté par inas.moteur, adaptation de rabab/backtest.py. Hypothèse de simulation à valider : aucune transaction, conservation des positions après dérive ou capital initial en liquidités à rendement nul. La mention VALIDATION_HUMAINE journalise une demande de revue sans simuler son acceptation. Des positions conservées peuvent rester hors limites. positions.csv décrit les positions effectives et ajoute une ligne CASH de poids 1 hors marché. Ce fichier ne doit pas alimenter tel quel un consommateur limité à dix actifs. Le MASI reste hors allocation.
-
-Le calendrier et le turnover suivent Rabab (somme absolue achats et ventes, coût de 10 pb par unité). La dernière décision peut porter sur moins de cinq séances réalisées. Écarter les fenêtres tronquées ou qui traversent les splits pour tester la VaR à cinq séances. Ce test technique ne valide ni les seuils, ni les résultats financiers, ni l’absence de biais dans la calibration amont.
+Ce rejeu utilise les vues fournies, sans entraîner les agents ni appeler le LLM. Il écrit `daily.csv`, `decisions.csv` et `positions.csv`. Une ligne `CASH` de poids 1 peut représenter les liquidités. Le MASI reste hors allocation. Les informations futures de l’oracle sont réservées au calcul rétrospectif du regret.

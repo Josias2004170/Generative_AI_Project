@@ -1,35 +1,46 @@
-# Inas · Gestion de portefeuille et risque
+# Construction des portefeuilles et gestion du risque
 
-Contribution à la branche rabab-agents-backtest. Copier les trois dossiers inas, notebooks et tests à la racine du dépôt en conservant les fichiers existants. Les interfaces utilisées sont celles de code_inas.zip, version dc6334c. Aucun changement automatique de main.py.
+Le module `inas` fournit les constructeurs Markowitz, Risk Parity et Black-Litterman avec confiances brutes ou calibrées. Il contrôle le risque des allocations proposées et évalue un portefeuille de variance minimale (GMV) en cas de veto. Le MASI sert de référence et ne reçoit aucun poids.
 
-## Démarrage
+## Configuration finale de validation
 
-Depuis la racine, dans un environnement Python 3.11 ou 3.12, exécuter les commandes suivantes. La première installe les dépendances communes et arch.
+Les paramètres ont été fixés avant la validation hors échantillon. La règle C conserve le mécanisme de double veto et multiplie les trois seuils initiaux par 1,25.
+
+| Paramètre | Valeur retenue |
+|---|---:|
+| Incertitude sur les rendements d’équilibre (τ) | 1 |
+| Aversion au risque Black-Litterman (δ) | 2,5 |
+| Horizon du contrôle | 5 séances |
+| VaR à 95 % maximale | 6,25 % |
+| CVaR à 95 % maximale | 9,375 % |
+| Volatilité maximale sur 5 séances | 5 % |
+| Simulations Monte-Carlo par prévision GARCH | 50 000 |
+| Poids maximal par actif pour les constructeurs Inas | 30 % |
+| Coût par unité de rotation | 10 points de base |
+
+Les seuils restent fixes quel que soit le régime HMM. Le [guide d’intégration](INTEGRATION.md) détaille les décisions, le traitement du double veto et les conventions de calcul.
+
+## Vérification depuis la racine du dépôt
+
+Utiliser Python 3.11 ou 3.12.
 
 ```bash
-python -m pip install -r requirements.txt -r inas/requirements.txt
-python -m unittest discover -s tests -p test_inas.py -v
-python -m inas.replay ../livraison_inas --scenarios 1 --out essai_1
+python -m pip install -r requirements.txt -r app/requirements.txt pytest
+python validation_inas/verifier.py
+python -m pytest -q
 ```
 
-Extraire livraison_inas.zip en dehors du dépôt. Le premier argument doit contenir delivery/ et data/exchange/. Utiliser un dossier de sortie inexistant. Pour les détails du branchement et la politique de double veto, voir [INTEGRATION.md](INTEGRATION.md).
+Le premier script vérifie la cohérence des tableaux enregistrés. Certains tests peuvent être ignorés lorsque les données externes sont absentes. Les données nécessaires à l’interface sont distribuées séparément par l’équipe. Conserver les paramètres et les données de référence pour reproduire les résultats publiés.
 
-## Contenu
+## Résultats et périmètres
 
-- [Carnet Colab](../notebooks/Inas_Portfolio_Management.ipynb) : MASI, simulations, graphiques, analyses et intégration. Les cellules Colab sont interactives et nécessitent les données d'origine.
-- historical.py : fonctions historiques, optimisation, VaR, CVaR, GARCH et tests de couverture.
-- black_litterman.py, risk_agent.py, portfolio_optimizer.py : calcul des vues, grille de 25 couples, contrôle du risque et allocation.
-- constructeurs.py, moteur.py et replay.py : intégration de Markowitz, Risk Parity et Black-Litterman brut et calibré avec les objets de Rabab. Le portefeuille équipondéré utilise le module de Rabab.
-- backtesting.py, coverage.py, evaluation.py et run.py : étude synthétique initiale et oracle. Les résultats de cette étude ne doivent pas être joints à la livraison de Rabab, dont le calendrier et les identifiants diffèrent.
+- [Validation sur 100 scénarios](../validation_inas/scenarios_100/) — équipondération, Markowitz, Risk Parity, BL brut et BL calibré, avec le MASI comme référence.
+- [Comparaison sur 20 scénarios communs](../validation_inas/scenarios_20/) — les cinq stratégies précédentes et le LLM seul, avec le MASI comme référence.
+- [Notebook de validation](../validation_inas/Inas_Colab.ipynb) — les sections 15 à 18 regroupent les analyses finales.
+- [Calibration initiale sous la règle A](../analyses_inas_regle_a/) — la grille de 25 couples et le diagnostic sur cinq scénarios documentent une étape antérieure. La sélection finale a intégré des valeurs de τ plus élevées sous la règle C.
 
-Pour reproduire séparément le benchmark initial sur deux scénarios, utiliser l’archive privée déjà générée et un nouveau dossier de sortie.
+## Organisation du module
 
-```bash
-python -m inas.run ../Oracle_Inas.zip essai_oracle --count 2
-```
-
-L’option --coverage ajoute les prévisions GARCH et les comparaisons historiques. Elle peut prendre plusieurs minutes.
-
-## État de validation
-
-Sur la copie dc6334c, sept tests passent. Le rejeu du scénario 1 donne 235 décisions et 1 386 rendements journaliers, MASI inclus. Les paramètres et la politique de suspension des ordres restent provisoires. Le HMM sert à la justification, sans modulation automatique des seuils. L'expérience à six stratégies avec LLM seul, la calibration finale et la validation sur de nouvelles familles ne sont pas terminées. Les données de marché et les clés restent hors dépôt.
+- `black_litterman.py`, `portfolio_optimizer.py` et `risk_agent.py` regroupent les modèles, l’optimisation et les mesures de risque.
+- `constructeurs.py`, `moteur.py` et `replay.py` relient les décisions au moteur de simulation.
+- `historical.py`, `backtesting.py`, `coverage.py`, `evaluation.py` et `run.py` documentent les études antérieures. Le calendrier de l’étude synthétique initiale diffère de celui de la validation finale.
