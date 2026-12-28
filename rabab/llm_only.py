@@ -87,9 +87,9 @@ def parse_response(text: str) -> tuple[np.ndarray, str]:
 
 
 class LLMOnly:
-    """Limitée à la validation (et à `max_scenarios`) : un appel LLM est lent."""
+    """Limitée à la validation, et à `max_scenarios` (N premiers, ou liste d'identifiants)."""
 
-    def __init__(self, complete: Callable[[str], str], max_scenarios: int | None = None):
+    def __init__(self, complete: Callable[[str], str], max_scenarios: int | list[int] | None = None):
         self.complete = complete
         self.max_scenarios = max_scenarios
         self.calls = self.failures = 0
@@ -97,7 +97,8 @@ class LLMOnly:
 
     def accepts(self, scenario, t: int) -> bool:
         """Décide seulement si les rendements qui suivent sont en validation."""
-        in_scope = self.max_scenarios is None or scenario.id <= self.max_scenarios
+        m = self.max_scenarios
+        in_scope = m is None or (scenario.id <= m if isinstance(m, int) else scenario.id in m)
         return in_scope and scenario.splits[t + 1] == "validation"
 
     def prefetch(self, market, dates, h: int = HORIZON) -> None:

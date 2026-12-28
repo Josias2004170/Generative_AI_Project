@@ -62,8 +62,12 @@ def _stamp() -> tuple:
 
 
 @st.cache_data(show_spinner="Calcul du résumé…", max_entries=2)
-def _summary(stamp) -> pd.DataFrame:
-    return backtest_summary(exchange("backtest_returns").astype({"strategy": str, "split": str}))
+def _summary(stamp, common) -> pd.DataFrame:
+    b = exchange("backtest_returns").astype({"strategy": str, "split": str})
+    llm = b["strategy"] == "llm_seul"
+    # Les moyennes ne se comparent que sur les mêmes scénarios
+    b = b[b["scenario_id"].isin(b.loc[llm, "scenario_id"].unique())] if common else b[~llm]
+    return backtest_summary(b) if len(b) else pd.DataFrame()
 
 
 @st.cache_data(show_spinner="Évaluation des agents…", max_entries=2)
@@ -73,8 +77,9 @@ def _forecasts(stamp) -> pd.DataFrame:
     return out.loc["validation"]
 
 
-def summary() -> pd.DataFrame:
-    return _summary(_stamp())
+def summary(common: bool = False) -> pd.DataFrame:
+    """`common` : toutes les stratégies sur les scénarios du LLM. Sinon tous les scénarios, sans le LLM."""
+    return _summary(_stamp(), common)
 
 
 def forecasts() -> pd.DataFrame:

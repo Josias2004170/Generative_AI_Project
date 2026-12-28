@@ -161,6 +161,8 @@ def test_appels_paralleles_et_panne(market):
         return json.dumps({"weights": {a: 0.1 for a in ASSETS}, "justification": ""})
 
     fake.workers = 4
+    chosen = LLMOnly(fake, max_scenarios=[2])
+    assert [chosen.accepts(sc, 175) for sc in market[:3]] == [False, True, False]
     llm = LLMOnly(fake, max_scenarios=1)
     llm.prefetch(market, rebalance_dates)
     assert len(seen) == 16

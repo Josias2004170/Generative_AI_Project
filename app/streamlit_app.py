@@ -234,14 +234,17 @@ def wealth(strategies=None):
 
 def page_results():
     st.title("Résultats sur la validation")
-    s = data.summary().copy()
+    views = ["Scénarios du LLM : six stratégies", "Tous les scénarios : sans le LLM"]
+    mode = st.segmented_control("Comparaison", views, default=views[0], required=True)
+    s = data.summary(mode == views[0]).copy()
+    if s.empty:
+        st.info("Pas encore de résultats du LLM.", icon=":material/info:")
+        return
     style = strategy_style(s.index)
     s = s.loc[list(style)]
     with st.container(border=True):
         st.subheader("Écart moyen avec l'équipondéré")
-        # Une moyenne sur quelques scénarios ne se place pas à côté d'une moyenne sur cent
-        few = s.index[s["scenarios"] < 20]
-        df = s.drop(index=["equal_weight", *few]).reset_index(names="code")
+        df = s.drop(index="equal_weight").reset_index(names="code")
         df["Stratégie"] = [style[c][0] for c in df["code"]]
         base = alt.Chart(df).encode(
             y=alt.Y("Stratégie:N", title=None, sort="-x", axis=alt.Axis(labelLimit=220)),
@@ -260,10 +263,8 @@ def page_results():
             "Perte maximale": s["drawdown_max"].map(pct),
             "Décisions sans ordre": [pct(blocked.get(c, 0), 0, False) for c in s.index]})
         st.dataframe(table, hide_index=True, width="stretch")
-        if len(few):
-            st.warning("Trop peu de scénarios pour conclure : " + ", ".join(
-                f"{style[c][0]} ({int(s.loc[c, 'scenarios'])})" for c in few)
-                + ". Absent du graphique, et son rendement moyen ne se compare pas aux autres.", icon=":material/warning:")
+        st.caption("Le MASI est un benchmark, pas une des six stratégies. Le LLM seul est limité à quelques scénarios, "
+                   "car il est lent, et il ne passe pas par le contrôle du risque.")
     with st.container(border=True):
         st.subheader(f"Valeur du portefeuille, scénario {scenario}")
         df, line_style = wealth([c for c in s.index if c != "BL brut"])

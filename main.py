@@ -58,6 +58,12 @@ def pipeline(market, regimes, llm=None, cost_bps=10.0, llm_scenarios=None, portf
             "weights_exchange": weights, "decisions_exchange": decisions, "backtest_returns": daily}
 
 
+def scenario_list(text):
+    """« 20 » : les 20 premiers ; « 1,3,15 » : ces scénarios seulement."""
+    ids = [int(x) for x in text.split(",")]
+    return ids if "," in text else ids[0]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="delivery")
@@ -66,7 +72,8 @@ def main():
     ap.add_argument("--cost-bps", type=float, default=10.0)
     ap.add_argument("--jobs", type=int, default=1, help="processus en parallèle (environ 300 Mo de RAM chacun)")
     ap.add_argument("--llm", help="paquet.module:fonction (prompt -> texte)")
-    ap.add_argument("--llm-scenarios", type=int, help="limite « LLM seul » aux N premiers scénarios")
+    ap.add_argument("--llm-scenarios", type=scenario_list,
+                    help="limite « LLM seul » aux N premiers scénarios (20) ou à une liste (1,3,15)")
     args = ap.parse_args()
     llm = None
     if args.llm:

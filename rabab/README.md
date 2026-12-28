@@ -22,7 +22,7 @@ python -m pytest tests                                           # tests
 
 ```bash
 ollama pull llama3.2:3b     # gratuit, local, environ 2 Go
-python main.py --llm rabab.ollama:complete --llm-scenarios 5
+python main.py --jobs 4 --llm rabab.ollama:complete --llm-scenarios 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,20,22,26,29,32
 ```
 
 Prévoir environ 3 Go de RAM libre. Le modèle décide seulement sur la validation : 16 appels par scénario. Il achète donc son
@@ -30,6 +30,11 @@ portefeuille au début de la validation, coût compris. Comparer avec `ecart_ref
 sur les mêmes scénarios. Les réponses sont gardées dans `data/llm_cache/` : relancer ne refait
 pas les appels. Autre modèle : variable
 `OLLAMA_MODEL`.
+
+Le LLM est limité à 20 scénarios, car il est lent (8 à 15 minutes par scénario). Ils ont été choisis
+sur leur type, pas sur les résultats : les premiers identifiants de chaque type, à peu près dans les proportions des
+100 scénarios (12 crises courtes, 6 normaux, 2 crises longues). Les six stratégies se comparent sur ces
+20 scénarios. Le LLM ne passe pas par le contrôle du risque.
 
 ## Interface de démonstration
 
@@ -54,7 +59,9 @@ dès que `main.py` est relancé.
   calibre donc sur des prévisions hors échantillon.
 - `confidence` = probabilité calibrée du sens prévu. Pour Ω, utiliser `sigma`.
 - `sigma` est en rendement à 5 séances, et suit la volatilité récente de chaque actif.
-- Coût par défaut : 10 points de base par unité de rotation (achats + ventes). À valider en équipe.
+- Coût par défaut : 10 points de base par unité de rotation (achats + ventes).
+- Paramètres fixés sur la calibration, avant la validation : tau = 1, delta = 2,5, seuils de risque × 1,25
+  (VaR 6,25 %, CVaR 9,375 %, volatilité 5 %) et 50 000 simulations. Ils ne changent plus.
 
 ## Intégration
 
@@ -68,4 +75,4 @@ Les points de branchement sont regroupés dans `pipeline()` de `main.py` ; signa
   `regime` a été ajouté à la signature du contrat pour permettre le veto en crise.
 
 Après un double veto, aucun ordre n'est passé : les positions sont conservées, ou le capital reste
-en liquidités (ligne `CASH` de `weights_exchange.csv`). Cette règle reste à valider en équipe.
+en liquidités (ligne `CASH` de `weights_exchange.csv`). Règle validée avec Inas.
