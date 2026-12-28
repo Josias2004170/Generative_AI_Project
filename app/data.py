@@ -82,5 +82,16 @@ def summary(common: bool = False) -> pd.DataFrame:
     return _summary(_stamp(), common)
 
 
+def risk_limits() -> dict:
+    """Seuils réellement utilisés par le contrôle du risque."""
+    from inas.risk_agent import risk_limits_bl
+    return risk_limits_bl
+
+
+def llm_scenarios() -> list[int]:
+    d = exchange("decisions_exchange")
+    return sorted(d.loc[d["strategy"].astype(str) == "llm_seul", "scenario_id"].unique().tolist())
+
+
 def forecasts() -> pd.DataFrame:
     return _forecasts(_stamp())

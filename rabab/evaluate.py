@@ -22,19 +22,22 @@ def forecast_metrics(views: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
 
 
 def backtest_summary(daily: pd.DataFrame, reference="equal_weight", split="validation") -> pd.DataFrame:
-    """Moyennes sur les scénarios de chaque stratégie. t_stat : écart apparié à la référence, par scénario."""
+    """Moyennes sur les scénarios de chaque stratégie. Sharpe annualisé, taux sans risque nul.
+    t_stat : écart apparié à la référence, par scénario."""
     d = daily[daily["split"] == split].sort_values("date")
     stats = {}
     for (name, sid), g in d.groupby(["strategy", "scenario_id"]):
         r = g["net_return"].to_numpy()
         wealth = np.concatenate([[1.0], np.cumprod(1 + r)])
-        stats[name, sid] = (wealth[-1] - 1, r.std(ddof=1) * np.sqrt(252),
+        vol = r.std(ddof=1) * np.sqrt(252)
+        stats[name, sid] = (wealth[-1] - 1, vol, r.mean() * 252 / vol if vol else np.nan,
                             (wealth / np.maximum.accumulate(wealth) - 1).min())
-    s = pd.DataFrame(stats, index=["rendement", "volatilite_an", "drawdown_max"]).T
+    s = pd.DataFrame(stats, index=["rendement", "volatilite_an", "sharpe", "drawdown_max"]).T
     out = s.groupby(level=0).mean()
     out.insert(0, "scenarios", s.groupby(level=0).size())
     ret = s["rendement"].unstack(0)
     diff = ret.sub(ret[reference], axis=0)
     out["ecart_reference"] = diff.mean()
+    out["part_gagnee"] = (diff > 0).sum() / diff.count()  # scénarios où la stratégie bat la référence
     out["t_stat"] = diff.mean() / (diff.std(ddof=1) / np.sqrt(diff.count())).replace(0, np.nan)
     return out

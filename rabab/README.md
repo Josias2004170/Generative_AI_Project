@@ -39,7 +39,7 @@ sur leur type, pas sur les résultats : les premiers identifiants de chaque type
 ## Interface de démonstration
 
 ```bash
-pip install -r app/requirements.txt
+pip install -r requirements.txt -r app/requirements.txt
 streamlit run app/streamlit_app.py   # depuis la racine, après main.py
 ```
 
